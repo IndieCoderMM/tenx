@@ -80,21 +80,23 @@ refactor(db): extract query builder from repo layer
 
 ## Step 4: Write the body
 
-Sections in this order: description, Context, Changes, How to Test, then Notes when there is something to note.
+Sections in this order: description, Problems, Related Ticket, Changes, How to Test, Notes. Problems, Related Ticket, and Notes are left out unless their rule below says to include them.
 
 ### Description (no heading)
 
-Open with a short paragraph, two or three sentences, saying what this PR does. Written so anyone on the team understands the change without opening the diff.
+One line, starting with "This PR" and an action verb: `This PR adds a login form.` Name the point of the change, not the supporting work. No second sentence.
 
-### `## Context`
+### `## Problems`
 
-Bullets, one sentence each, one per reason this change exists, in present tense. A reason is either a bug (what goes wrong today and who it affects) or a need (what was missing, what it blocked, what someone asked for).
+Leave this section out by default. Include it only when the user gives the problems, or when the PR replaces existing behaviour and the description alone does not say what was wrong with it. Then write two or three bullets, one short sentence each, one per problem. Do not restate the description.
 
-End the section with a separate bullet list of related issues and tickets, when the branch name, commits, or user's message name any:
+### `## Related Ticket`
+
+Only when the branch name, commits, or user's message name a ticket or issue. Linear ticket as `[ID](link)`, GitHub issue as `#id`. Omit the section when there are none.
 
 ```markdown
+- Closes [ENG-101](https://linear.app/team/issue/ENG-101)
 - Closes #482
-- Ticket: https://tracker.example.com/ENG-101
 ```
 
 ### `## Changes`
@@ -133,11 +135,11 @@ Put anything small and incidental to the main change under a final **Minor fixes
 
 ### `## How to Test`
 
-A checkbox list a reviewer follows in the running app, without reading the diff. Start from a clean state, give the exact route, screen, or button per step, and say the result to expect. Cover only the manual path through the app: never list test commands or automated checks. When the change has no manual surface, say which part of the app to exercise to see it, or state that there is no manual surface.
+A short checkbox list of the general cases a reviewer tries in the running app, one short sentence each. Name the case and what should happen, not every click on the way there. Give a route only when the reviewer cannot find the screen without it. Cover only the manual path through the app: never list test commands or automated checks. When the change has no manual surface, say which part of the app to exercise to see it, or state that there is no manual surface.
 
 ### `## Notes`
 
-Add this section when the reviewer needs to know something the diff does not show, one sentence per bullet: known gaps left in place, a follow-up PR already planned, steps to run before or after merge (migration, flag flip, config change), or a part of the change that deserves closer review.
+Only for steps someone must run before or after merge: a migration, a script, a flag flip, a config or env change. One bullet per step. Leave the section out when there are none. Known gaps, planned follow-ups, and parts worth a closer look do not go here.
 
 ### Punctuation
 
@@ -152,23 +154,36 @@ Write each paragraph and each bullet as one unbroken line, however long it runs.
 ### Full example
 
 ```markdown
-Orders now read as one line per order, and order totals match the receipt emails. Carts can also be saved.
+This PR simplifies the order history and adds saved carts.
 
-## Context
+## Related Ticket
 
-- The order history shows one line per item, so one order looks like several.
-- A cart is lost when the shopper changes device.
+- Closes [ENG-101](https://linear.app/acme/issue/ENG-101)
 - Closes #482
 
 ## Changes
 
-- One line per order instead of one per item.
+**Order history**
+
+- One line per order.
+- Order totals match the receipt emails.
+
+**Saved carts**
+
 - Carts are saved per account.
+- A saved cart expires after 30 days.
+
+**Minor fixes**
+
+- Order date no longer shifts a day west of UTC.
+- Unused banner is removed.
 
 ## How to Test
 
-- [ ] Buy three items in one order, and confirm the history shows one line.
-- [ ] Save a cart, open the shop on another device, and confirm the cart is there.
+- [ ] Buy three items in one order. The history shows one line.
+- [ ] The order total matches the receipt email.
+- [ ] A cart saved on one device opens on another.
+- [ ] An empty cart is not saved.
 
 ## Notes
 
@@ -177,7 +192,7 @@ Orders now read as one line per order, and order totals match the receipt emails
 
 ### Tone
 
-Plain words, direct voice, present tense. Start sentences with the fact. Name breaking changes, migrations, feature flags, and dependency bumps openly, since those are what reviewers most need to catch.
+Plain words, direct voice, present tense. Start sentences with the fact. One idea per sentence: when a sentence runs on, split it or drop the tail that explains how or why. Write less than feels complete; the reviewer has the diff for the rest. Name breaking changes, migrations, feature flags, and dependency bumps openly, since those are what reviewers most need to catch.
 
 ## Step 5: Present draft ⛔ BLOCKING
 
@@ -189,10 +204,11 @@ Print the title and body in chat as one fenced block, then stop and wait for app
 
 ```bash
 git push -u origin HEAD
-gh pr create --title "<title>" --body-file <path> --base <base>   # new
+gh pr create --title "<title>" --body-file <path> --base <base> --assignee @me   # new
 gh pr edit <n> --title "<title>" --body-file <path>               # update
 ```
 
+- Open a ready PR, not a draft, assigned to the user.
 - Write the body file into the scratchpad directory.
 - Ask first when the working tree has uncommitted changes.
 - Report the PR URL.
@@ -201,14 +217,15 @@ gh pr edit <n> --title "<title>" --body-file <path>               # update
 
 - [ ] Title is `type(scope): summary`, imperative, lowercase, near 50 characters
 - [ ] Title type matches the point of the change
-- [ ] Opening paragraph makes sense to someone who has not read the diff
-- [ ] Context gives the bug or the need behind the change, with related issues and tickets as their own bullets
-- [ ] How to Test walks the app only, with no test commands or automated checks
+- [ ] Description is one line starting with "This PR" and an action verb
+- [ ] Problems is left out unless the user gave the problems or the reason for replacing existing behaviour is not obvious
+- [ ] Related Ticket links Linear tickets as `[ID](link)` and issues as `#id`, or is omitted when there are none
+- [ ] How to Test lists general cases in the app, one short sentence each, with no click-by-click steps, test commands, or automated checks
 - [ ] No em dashes or en dashes anywhere, and no generated-by or co-authored-by footer
 - [ ] Every bullet in every section is a single sentence on a single unbroken line
 - [ ] Changes has five bullets or fewer, each one short sentence in product language, with no file, symbol, or component names and no reasoning unless it is needed
 - [ ] Incidental work (side bug fixes, tidy-ups, bumps) sits under **Minor fixes**, not among the main bullets
-- [ ] Notes carries anything the reviewer must do or watch that the diff does not show
+- [ ] Notes holds only steps to run before or after merge, or is left out
 - [ ] Every statement traces to a real hunk in the diff
 - [ ] Breaking changes, migrations, and flags are stated
 - [ ] Body reads in one pass, with no placeholder text left
