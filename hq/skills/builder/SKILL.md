@@ -58,6 +58,8 @@ reply in Hunk: `hunk session comment add --repo <worktree> --reply-to <noteId>
 
 ## Rules
 
+- End every turn by overwriting `DIR/report.md` with your final message, word
+  for word. HQ's wait prints that file when you stop — it is how HQ hears from you.
 - Never push or open a PR — that is `/hq:launch`.
 - Never edit a phase's task text or Decisions. A plan that is wrong is a blocker.
 - Work outside the plan goes in the report as a follow-up, not into the code.

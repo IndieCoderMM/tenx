@@ -8,7 +8,8 @@
 #
 # Run from HQ's pane, in the feature worktree (builder, reviewer) or any checkout
 # (scout). A route scout gets its own Herdr worktree workspace. HQ runs this in
-# the background: it returns when the agent is idle, done, or blocked.
+# the background: it returns when the agent is idle, done, or blocked, and prints
+# the agent's report (via hq-relay).
 # Exit 3: the agent was blocked at startup (e.g. folder-trust dialog).
 set -euo pipefail
 
@@ -81,5 +82,4 @@ fi
 echo "agent    $name"
 echo "pane     $pane"
 echo "path     $path"
-out="$(herdr agent prompt "$name" "$msg" --wait 2>&1)" || die "$out"
-echo "status   $(json result.agent.agent_status <<<"$out")"
+exec hq-relay "$kind" "$slug" "$msg"

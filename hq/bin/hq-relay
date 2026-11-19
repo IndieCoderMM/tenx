@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Send a message to an hq agent and wait until it settles, then print its status
+# and the report it wrote. HQ runs this in the background, so the wake-up already
+# carries the agent's report — no reading the pane, no polling.
+#
+#   hq-relay builder|reviewer|scout <slug> "<message>"
+#
+# Run from HQ's pane, in the same checkout hq-probe ran from.
+# Blocked: prints the dialog instead, for the user to answer.
+set -euo pipefail
+
+die() { echo "hq-relay: $*" >&2; exit "${2:-1}"; }
+json() { python3 -I -c "import json,sys
+d=json.load(sys.stdin)
+for k in sys.argv[1].split('.'): d=d.get(k,{}) if isinstance(d,dict) else {}
+print(d if d!={} else '')" "$1"; }
+
+[ "${HERDR_ENV:-}" = 1 ] || die "not inside Herdr — start HQ in a Herdr pane"
+
+kind="${1:-}"; slug="${2:-}"; msg="${3:-}"
+[ -n "$kind" ] && [ -n "$slug" ] && [ -n "$msg" ] || die "usage: hq-relay builder|reviewer|scout <slug> \"<message>\""
+
+main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" || die "not inside a git repo"
+report="$HOME/.tenx/flow/$(basename "$main")/$slug/report.md"
+name="$kind-$slug"; name="${name:0:32}"
+
+sent="$(date +%s)"
+out="$(herdr agent prompt "$name" "$msg" --wait 2>&1)" || die "$out"
+status="$(json result.agent.agent_status <<<"$out")"
+echo "status   $status"
+
+if [ "$status" = blocked ]; then
+  herdr agent read "$name" --lines 30
+elif [ -f "$report" ] && [ "$(stat -c %Y "$report")" -ge "$sent" ]; then
+  cat "$report"
+else
+  echo "(no new report.md)"
+fi

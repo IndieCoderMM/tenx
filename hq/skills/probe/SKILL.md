@@ -32,7 +32,7 @@ skill.
 
 ## Relaying
 
-For "fix 1, 3" or "ship it": `herdr agent prompt <name> "<message>" --wait` with
+For "fix 1, 3" or "ship it": `hq-relay <kind> <slug> "<message>"` with
 `run_in_background: true`. Send the user's words plus the plan section they
 refer to — never paraphrase a decision. A `blocked` agent rejects prompts; answer
 it as in `references/herdr.md`.

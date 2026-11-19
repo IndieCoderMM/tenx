@@ -20,7 +20,7 @@ HQ    /hq:probe builder → work session runs /hq:builder
 HQ    /hq:probe reviewer → work session runs /hq:reviewer → user reads the
       findings in Hunk, adds own notes there, picks fixes
 HQ    relays "fix N, M" / "my hunk notes" and "/hq:launch" to the builder
-      with `herdr agent prompt --wait`
+      with `hq-relay`
 HQ    /hq:land after the PR merges — closes work-session panes, removes the scout
 HQ    /hq:radar — status of every work session, any time
 ```
@@ -48,6 +48,7 @@ HQ    /hq:radar — status of every work session, any time
 
 ```
 plan.md            # the feature's single source of truth
+report.md          # the builder's last message, overwritten every turn
 review.json        # review findings as Hunk diff notes
 proto/             # prototype files, screenshots, verdict.md
 shots/             # build screenshots
@@ -73,14 +74,20 @@ Folders without `plan.md` (flow v1 tasks) are ignored.
 
 ## When a background wait returns (HQ)
 
-A background `hq-probe` or `herdr agent prompt --wait` returns when the agent
-settles on `idle`, `done`, or `blocked`. Then:
+A background `hq-probe` or `hq-relay` returns when the agent settles on `idle`,
+`done`, or `blocked`, and its output already holds the agent's status and its
+report (the builder's `report.md`, or the dialog when blocked). Then:
 
-1. Read that feature's `plan.md` (`Resume`, `## Review`, or `proto/verdict.md`).
+1. Read that output. For a reviewer or scout, also read `## Review` or
+   `proto/verdict.md`.
 2. Report what finished, what needs the user, and
    `herdr agent focus <name>` when they should look themselves.
-3. If the agent is `blocked`, show the dialog from `herdr agent read <name>
-   --lines 30`; answer it only after the user decides (`references/herdr.md`).
+3. If the agent is `blocked`, show the user the printed dialog; answer it only
+   after they decide (`references/herdr.md`).
+
+Never check on a working agent: no `sleep`, no wait loops, no `herdr agent
+read` or `get` to see progress. The background wait wakes HQ. Read the pane only
+when the output says `(no new report.md)` or the user asks.
 
 ## Reports
 
