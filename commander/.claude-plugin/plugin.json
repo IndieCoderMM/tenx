@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "commander",
+  "version": "0.1.0",
+  "displayName": "Commander",
+  "description": "One commander session per effort; Claude agents in Herdr panes work free-form tracks from briefs on disk and report back.",
+  "author": { "name": "Hein Thant" }
+}
