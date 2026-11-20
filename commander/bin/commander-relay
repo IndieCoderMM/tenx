@@ -8,7 +8,7 @@
 # Blocked: prints the dialog instead, for the user to answer.
 set -euo pipefail
 
-die() { echo "commander-relay: $*" >&2; exit "${2:-1}"; }
+die() { echo "commander-relay: $1" >&2; exit "${2:-1}"; }
 
 [ "${HERDR_ENV:-}" = 1 ] || die "not inside Herdr — start commander in a Herdr pane"
 

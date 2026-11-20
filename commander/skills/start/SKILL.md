@@ -1,7 +1,7 @@
 ---
 name: start
-description: Commander — write a track brief and start its agent in a Herdr pane, then wait for its first report in the background.
-argument-hint: "<track> [worktree] [--model sonnet]"
+description: Commander — write a track brief and start its agent in its own Herdr workspace, then wait for its first report in the background.
+argument-hint: "<track> [worktree] [--model sonnet] [--split]"
 disable-model-invocation: true
 ---
 
@@ -10,7 +10,7 @@ disable-model-invocation: true
 Runs in commander. Load the `commander` skill first.
 
 Arguments: `<track>` (short kebab-case name; it becomes the agent's name),
-optional worktree path, optional `--model`.
+optional worktree path, optional `--model`, optional `--split`.
 
 ## Steps
 
@@ -46,10 +46,12 @@ optional worktree path, optional `--model`.
 4. **Start**, with `run_in_background: true`:
 
    ```bash
-   commander-start <effort> <track> [--cwd <worktree>] [--model sonnet]
+   commander-start <effort> <track> [--cwd <worktree>] [--model sonnet] [--split]
    ```
 
-   Pass `--model` when the user asked or the brief says sonnet. Exit 3 means
+   The track gets a new workspace named after it; `--split` opens a pane beside
+   commander instead, only when the user asks. Pass `--model` when the user
+   asked or the brief says sonnet. Exit 3 means
    the agent is blocked at startup: show the printed dialog and tell the user
    to answer it with `herdr agent focus <track>`.
 5. **Report** in two lines: the track is running, and `herdr agent focus <track>`.

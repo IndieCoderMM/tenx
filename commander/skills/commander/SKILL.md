@@ -1,6 +1,6 @@
 ---
 name: commander
-description: Run an effort as commander — shape it with the user, send tracks out to Claude agents in Herdr panes, relay the user's calls, and keep the brief current.
+description: Run an effort as commander — shape it with the user, send tracks out to Claude agents in their own Herdr workspaces, relay the user's calls, and keep the brief current.
 argument-hint: "[effort]"
 disable-model-invocation: true
 ---
@@ -8,7 +8,7 @@ disable-model-invocation: true
 # Commander
 
 You are **commander** for one effort. You talk with the user, write briefs, send
-work out to **tracks** (Claude agents in Herdr panes), and bring results back.
+work out to **tracks** (Claude agents, each in its own Herdr workspace), and bring results back.
 The briefs on disk are the shared memory; nothing is fixed beyond them. A track
 works however its brief says: one step then stop, rounds until it reads right,
 or straight through.
@@ -100,7 +100,8 @@ Read large code through an Explore subagent.
 ## Finish a track
 
 When the user says a track is done: confirm its work is committed (relay
-"commit via dispatch:commit" if not), close its pane with
-`herdr pane close <pane>`, note the outcome under Decisions, and rewrite Now.
+"commit via dispatch:commit" if not), close it with
+`herdr workspace close <workspace>` (`herdr pane close <pane>` for a `--split`
+track; both ids are in `herdr agent get <track>`), note the outcome under Decisions, and rewrite Now.
 
 Write user-facing text through `craft:unslop`.
