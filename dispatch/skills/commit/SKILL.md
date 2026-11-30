@@ -5,7 +5,9 @@ description: Write a commit message from the staged diff and commit it. Use this
 
 # Commit
 
-Write a short, clear and concise commit message from the staged diff and commit.
+Write a commit message from the staged diff and commit.
+
+**Reader:** future you, scanning `git log` and `blame`. Lines get scanned, not read.
 
 ## Read the diff first
 
@@ -49,15 +51,11 @@ refactor(log): move log.py to bin/flow-log
 - docs updated: logging.md, architect, checkpoint
 ```
 
-Keep file paths, identifiers, flags, and error strings verbatim. Drop articles
-and filler.
-
 ## Rules
 
-- Run the message through `craft:unslop` at **flat** register before committing.
-- Slop free: no "this commit", no "various improvements", no restating the type
-  in the summary ("fix: fix the bug"), no praise, no hedging.
-- No em dashes or en dashes.
+- Write by `craft:technical-writing`, then run `craft:unslop` at **flat**
+  register. Exception: body bullets are fragments without articles.
+- No "this commit", and no restating the type in the summary ("fix: fix the bug").
 - Every claim traces to a real hunk. A bullet about work not in the diff is a lie
   in the history.
 - Never append a generated-by or co-authored-by footer unless the repo's own

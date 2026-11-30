@@ -7,6 +7,8 @@ description: Write a vertical-slice issue from a template and post it to GitHub 
 
 Turn a feature, bug, or slice of work into a human-readable issue. Behavior over implementation, always drafted in chat before posting.
 
+**Reader:** whoever builds the slice, and whoever checks it was done.
+
 ## Procedure
 
 1. **Resolve the target.** An issue link or number in the invocation means
@@ -15,7 +17,7 @@ Turn a feature, bug, or slice of work into a human-readable issue. Behavior over
    to change it. With none given, create a new issue.
 2. **Gather.** The slice comes from the invocation or the conversation. If the end-to-end behavior isn't clear enough to fill the template, ask — don't pad with guesses.
 3. **Draft** using the template below.
-4. **Unslop.** Load `craft:unslop` and run the draft through it at **flat** register before showing it.
+4. **Edit.** Load `craft:technical-writing` and check the draft against it, then load `craft:unslop` and run the draft through it at **flat** register before showing it.
 5. **Approve.** Show the full draft in chat — always, never skip straight to posting. Post only after the user confirms; apply edits and re-show until they do.
 6. **Post.** Target is `gh` or `linear`, specified by the user; if unspecified, ask (numbered options). GitHub via `gh issue create` or `gh issue edit`, Linear via its MCP tools. Reply with the created issue URL.
 
@@ -62,4 +64,5 @@ genuinely aids scanning, never for 2-3 criteria.>
 - Group headings are short area names ("**Editor**", "**Sync**"), not sentences.
 - Describe end-to-end behavior, never layer-by-layer implementation. No file paths, no code snippets.
 - Never reference local plan or quest files.
-- Short, direct sentences. State what the slice does, not what it doesn't — no lists of exclusions or caveats.
+- State what the slice does, not what it doesn't. No lists of exclusions or caveats.
+- Write by `craft:technical-writing`. Exception: behavior in the user's words, with no file paths or code.

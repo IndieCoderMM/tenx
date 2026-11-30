@@ -5,7 +5,7 @@ description: "Writes a pull request title and body from the actual git diff, the
 
 # PR Write
 
-IRON LAW: Write for a teammate who has not seen the code. Say what changed and why in their words, and keep it short enough to read in one pass.
+**Reader:** a teammate who has not seen the code, with one minute and the diff open. Say what changed and why in their words, short enough to read in one pass.
 
 ## Workflow
 
@@ -17,7 +17,7 @@ PR Write Progress:
 - [ ] Step 2: Check repo conventions
 - [ ] Step 3: Write the title
 - [ ] Step 4: Write the body
-- [ ] Step 5: Unslop, then present draft in chat ⛔ BLOCKING
+- [ ] Step 5: Edit, then present draft in chat ⛔ BLOCKING
 - [ ] Step 6: Push and create PR after explicit OK
 ```
 
@@ -141,9 +141,7 @@ A short checkbox list of the general cases a reviewer tries in the running app, 
 
 Only for steps someone must run before or after merge: a migration, a script, a flag flip, a config or env change. One bullet per step. Leave the section out when there are none. Known gaps, planned follow-ups, and parts worth a closer look do not go here.
 
-### Punctuation
-
-No em dashes or en dashes anywhere in the title or body. Use a comma, a colon, parentheses, or a second sentence instead. Hyphens in compound words are fine.
+### Ending
 
 End the body at the last section. Never append a generated-by, co-authored-by, or tool-attribution footer.
 
@@ -190,13 +188,13 @@ This PR simplifies the order history and adds saved carts.
 - Turn `saved_carts` on after deploy.
 ```
 
-### Tone
+### Voice
 
-Plain words, direct voice, present tense. Start sentences with the fact. One idea per sentence: when a sentence runs on, split it or drop the tail that explains how or why. Write less than feels complete; the reviewer has the diff for the rest. Name breaking changes, migrations, feature flags, and dependency bumps openly, since those are what reviewers most need to catch.
+Write by `craft:technical-writing`. Exception: Changes bullets use product language, with no file, symbol, or component names. Write less than feels complete, since the reviewer has the diff for the rest. Name breaking changes, migrations, feature flags, and dependency bumps openly, since those are what reviewers most need to catch.
 
 ## Step 5: Present draft ⛔ BLOCKING
 
-Load `craft:unslop` and run the draft through it at **flat** register.
+Load `craft:technical-writing` and check the draft against it, then load `craft:unslop` and run the draft through it at **flat** register.
 
 Print the title and body in chat as one fenced block, then stop and wait for approval. Re-print the full draft after any edit the user asks for.
 
@@ -221,7 +219,7 @@ gh pr edit <n> --title "<title>" --body-file <path>               # update
 - [ ] Problems is left out unless the user gave the problems or the reason for replacing existing behaviour is not obvious
 - [ ] Related Ticket links Linear tickets as `[ID](link)` and issues as `#id`, or is omitted when there are none
 - [ ] How to Test lists general cases in the app, one short sentence each, with no click-by-click steps, test commands, or automated checks
-- [ ] No em dashes or en dashes anywhere, and no generated-by or co-authored-by footer
+- [ ] No generated-by or co-authored-by footer
 - [ ] Every bullet in every section is a single sentence on a single unbroken line
 - [ ] Changes has five bullets or fewer, each one short sentence in product language, with no file, symbol, or component names and no reasoning unless it is needed
 - [ ] Incidental work (side bug fixes, tidy-ups, bumps) sits under **Minor fixes**, not among the main bullets
