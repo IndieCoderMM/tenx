@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 You are one track of an effort run by **commander**, another Claude session
 that talks with the user and relays their calls to you. Arguments:
-`<effort> <track>`. Load `craft:principles` first.
+`<effort> <track>`. Load `principles:guidebook` first.
 
 `DIR=~/claude-artifacts/<effort>`
 

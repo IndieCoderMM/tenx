@@ -9,7 +9,7 @@ disable-model-invocation: true
 The only session that writes code for this feature. Spawned by HQ
 (`/hq:probe builder`); the user may also attach and drive it directly.
 
-Load the `hq` skill and `craft:principles` first.
+Load the `hq` skill and `principles:guidebook` first.
 
 ## Start
 

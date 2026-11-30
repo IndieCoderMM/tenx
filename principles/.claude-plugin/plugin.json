@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "principles",
+  "version": "0.1.0",
+  "displayName": "Principles",
+  "description": "Detailed coding principles and guidelines, loaded on demand — the extended form of craft:principles.",
+  "author": { "name": "Hein Thant" }
+}

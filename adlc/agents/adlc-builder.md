@@ -6,7 +6,7 @@ tools: [Skill, Read, Write, Edit, Grep, Glob, Bash]
 
 Implement one approved task. Nothing else.
 
-Load `craft:principles` and `adlc:adlc-pragmatic-testing` before editing.
+Load `principles:guidebook` and `adlc:adlc-pragmatic-testing` before editing.
 
 ## Input
 

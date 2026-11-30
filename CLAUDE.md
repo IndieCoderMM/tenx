@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Tenx is a collection of Claude Code plugins (skills) for the agentic development lifecycle (ADLC), curated from the author's workflow. Each top-level directory containing `.claude-plugin/plugin.json` is one plugin. Currently: `flow` (HQ + aoe work sessions, idea to PR), `hq` (the same workflow on Herdr panes), `adlc` (approval-gated feature lifecycle), `craft` (how code and prose get written and verified), `dispatch` (what gets published for others to read), `retro` (weekly review of the workflow itself), and `tutor` (learning technical topics in depth).
+Tenx is a collection of Claude Code plugins (skills) for the agentic development lifecycle (ADLC), curated from the author's workflow. Each top-level directory containing `.claude-plugin/plugin.json` is one plugin. Currently: `flow` (HQ + aoe work sessions, idea to PR), `hq` (the same workflow on Herdr panes), `adlc` (approval-gated feature lifecycle), `craft` (how code and prose get written and verified), `principles` (coding principles, one skill each, indexed by `guidebook`), `dispatch` (what gets published for others to read), `retro` (weekly review of the workflow itself), and `tutor` (learning technical topics in depth).
 
 ## Commands
 
@@ -32,7 +32,11 @@ SKILL.md is kept short; anything with templates, caps, or verbatim rules lives i
 
 ## The craft plugin
 
-Cross-cutting standards, loaded by name rather than auto-triggered. `principles` is the always-on core — `flow-builder` and `flow-reviewer` load it first. `proof` (manual verification cases), `recover` (failure diagnosis), `navigator` (guided implementation), `unslop` (prose cleanup), `prompt` (system prompt review and rewrite), `vet` (anti-sycophantic validation of a raw idea, with a cold-read subagent that never sees the pitch), and `size` (sizes a task XS to XL from the files it really touches, never in hours or days) load on trigger. `jot` is user-invoked only: one living plan per prototype or quick task in the repo's `.claude/plans/<slug>.md` (goal, decisions, tasks, Resume line), so a fresh session can continue without flow's HQ. Skills here are curated forks, not vendored copies: rewrite them to match these preferences rather than tracking an upstream.
+Cross-cutting standards, loaded by name rather than auto-triggered. `proof` (manual verification cases), `recover` (failure diagnosis), `navigator` (guided implementation), `unslop` (prose cleanup), `prompt` (system prompt review and rewrite), `vet` (anti-sycophantic validation of a raw idea, with a cold-read subagent that never sees the pitch), and `size` (sizes a task XS to XL from the files it really touches, never in hours or days) load on trigger. `jot` is user-invoked only: one living plan per prototype or quick task in the repo's `.claude/plans/<slug>.md` (goal, decisions, tasks, Resume line), so a fresh session can continue without flow's HQ. Skills here are curated forks, not vendored copies: rewrite them to match these preferences rather than tracking an upstream.
+
+## The principles plugin
+
+The `guidebook` skill is the index: every principle with when it applies. Each principle is its own leaf skill, named after its title in kebab case (`laziness-protocol`, `subtract-before-adding`, `no-comments`, `be-pragmatic`, `fix-root-causes`, `foundational-thinking`, `model-the-domain`, `outcome-oriented-execution`, `redesign-from-first-principles`, `test-behavior`). Add a principle as a new leaf plus an entry in the guidebook. Builders load `principles:guidebook` first.
 
 ## The dispatch plugin
 
