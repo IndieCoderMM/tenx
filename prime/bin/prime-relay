@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Send a message to a bot and wait until it stops, then print its status and the
+# report it wrote. Prime runs this in the background, so the wake-up carries the
+# report. A bot that stops with `status: working` (its own subagents still running)
+# is waited on again.
+#
+#   prime-relay <effort> <bot> "<message>"
+#
+# Blocked: prints the dialog instead, for the user to answer.
+set -euo pipefail
+
+die() { echo "prime-relay: $1" >&2; exit "${2:-1}"; }
+
+[ "${HERDR_ENV:-}" = 1 ] || die "not inside Herdr — start prime in a Herdr pane"
+
+effort="${1:-}"; bot="${2:-}"; msg="${3:-}"
+[ -n "$effort" ] && [ -n "$bot" ] && [ -n "$msg" ] || die "usage: prime-relay <effort> <bot> \"<message>\""
+report="$HOME/claude-artifacts/$effort/reports/$bot.md"
+
+agent_status() {
+  herdr agent get "$bot" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["result"]["agent"]["agent_status"])'
+}
+fresh() { [ -f "$report" ] && [ "$(stat -c %Y "$report")" -ge "$sent" ]; }
+
+sent="$(date +%s)"
+out="$(herdr agent prompt "$bot" "$msg" --wait 2>&1)" || die "$out"
+status="$(agent_status)"
+
+while [ "$status" != blocked ] && fresh && head -1 "$report" | grep -q '^status: working'; do
+  if ! herdr agent wait "$bot" --until working --timeout 3600000 >/dev/null 2>&1; then
+    echo "note     idle for an hour while its report says working"
+    break
+  fi
+  herdr agent wait "$bot" >/dev/null 2>&1 || true
+  status="$(agent_status)"
+done
+
+echo "status   $status"
+if [ "$status" = blocked ]; then
+  herdr agent read "$bot" --lines 30
+elif fresh; then
+  cat "$report"
+else
+  echo "(no new report)"
+fi

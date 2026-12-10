@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# End a bot by closing its pane, and so its tab. When the bot ran in a linked
+# worktree that no other live agent uses, remove the worktree and its Herdr
+# workspace too, but refuse while it has uncommitted changes or commits that are
+# not pushed, because pushing is the user's call. Close a verifier before the
+# builder whose worktree it shares.
+#
+#   prime-close <bot> [--force]
+#
+# --force skips the clean-and-pushed check.
+set -euo pipefail
+
+die() { echo "prime-close: $1" >&2; exit 1; }
+
+[ "${HERDR_ENV:-}" = 1 ] || die "not inside Herdr — start prime in a Herdr pane"
+
+bot="${1:-}"
+[ -n "$bot" ] || die "usage: prime-close <bot> [--force]"
+shift
+force=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force) force=1; shift ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+
+info="$(herdr agent get "$bot" 2>&1)" || die "$info"
+read -r ws pane cwd < <(python3 -I -c 'import json,sys; a=json.load(sys.stdin)["result"]["agent"]
+print(a["workspace_id"], a["pane_id"], a["cwd"])' <<<"$info")
+
+remove=
+if git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 &&
+   [ "$(git -C "$cwd" rev-parse --path-format=absolute --git-dir)" != \
+     "$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir)" ]; then
+  shared="$(herdr agent list | python3 -I -c 'import json,sys
+print(sum(a.get("cwd") == sys.argv[1] and a["pane_id"] != sys.argv[2] for a in json.load(sys.stdin)["result"]["agents"]))' "$cwd" "$pane")"
+  [ "$shared" = 0 ] && remove=1
+fi
+
+if [ -n "$remove" ] && [ -z "$force" ]; then
+  [ -z "$(git -C "$cwd" status --porcelain)" ] || die "$cwd has uncommitted changes"
+  if git -C "$cwd" rev-parse '@{u}' >/dev/null 2>&1; then
+    ahead="$(git -C "$cwd" rev-list --count '@{u}..HEAD')"
+  else
+    ahead="$(git -C "$cwd" rev-list --count origin/main..HEAD)"
+  fi
+  [ "$ahead" = 0 ] || die "$cwd has $ahead commit(s) not pushed"
+fi
+
+main="$(git -C "$cwd" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+checkout="$(herdr workspace get "$ws" | python3 -I -c 'import json,sys
+w=json.load(sys.stdin)["result"]["workspace"].get("worktree") or {}
+print(w["checkout_path"] if w.get("is_linked_worktree") else "")')"
+
+if [ -n "$remove" ] && [ "$checkout" = "$cwd" ]; then
+  herdr worktree remove --workspace "$ws" ${force:+--force} >/dev/null
+else
+  herdr pane close "$pane" >/dev/null
+  [ -z "$remove" ] || git -C "$main" worktree remove ${force:+--force} "$cwd"
+fi
+echo "closed   $bot"
+[ -z "$remove" ] || echo "removed  worktree $cwd (branch kept)"

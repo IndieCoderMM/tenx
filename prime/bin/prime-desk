@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+"""Post bot reports as local decision pages and serve them on 127.0.0.1.
+
+    prime-desk post <effort> <bot>
+    prime-desk wait <effort>
+    prime-desk reply <effort> <page> <item> "<text>" [--done]
+    prime-desk serve
+
+post reads reports/<bot>.md and desk/<page>/prime.md if present, refuses an item
+missing a required line, writes desk/<page>/page.json and report.md, and starts
+the server if the port is free. Run it from the task's repo.
+wait blocks until a Send on any page of the effort, prints each unread Send as a
+digest, and exits. Exit 2: another wait runs.
+reply shows prime's answer in an item. --done marks the item handled.
+The formats are in skills/prime/references/desk.md.
+"""
+import html, http.server, json, mimetypes, os, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime
+
+HOST, PORT = "127.0.0.1", 7766
+BASE = f"http://{HOST}:{PORT}"
+ROOT = os.path.expanduser("~/claude-artifacts")
+PLUGIN = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+KINDS = ("decide", "do", "go", "decided")
+FIELDS = {"why": "why", "options": "options", "pick": "pick", "prime": "prime", "if left open": "blocks", "undo": "undo",
+          "not verified": "notVerified", "who else": "others", "owner": "owner", "sources": "sources", "steps": "steps",
+          "expect": "expect", "result": "resultHint"}
+IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+ANSWERS = {"pick", "own", "result", "resultText", "note", "overrule"}
+LOCK = threading.Lock()
+
+
+def die(msg, code=1):
+    print(f"prime-desk: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def sections(text):
+    out, name = {}, None
+    for line in text.splitlines():
+        m = re.match(r"^##\s+(.*)", line)
+        if m:
+            name = m.group(1).strip().lower()
+            out[name] = []
+        elif name:
+            out[name].append(line)
+    return {k: "\n".join(v).strip() for k, v in out.items()}
+
+
+def slug(s):
+    return re.sub(r"^-|-$", "", re.sub(r"[^a-z0-9]+", "-", re.sub(r"[`*'’]", "", s.lower())))
+
+
+def blank(value):
+    return not (value or "").strip(" -—–")
+
+
+def headings(text):
+    out, fence = set(), False
+    for line in text.splitlines():
+        if re.match(r"^\s*```", line):
+            fence = not fence
+            continue
+        m = None if fence else re.match(r"^#{1,4}[ \t]+(.*)", line)
+        if m:
+            out.add(slug(re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", m.group(1))))
+    return out
+
+
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def header(line):
+    out = {}
+    for part in line.split(" · "):
+        k, _, v = part.partition(":")
+        v = v.strip()
+        out[k.strip().lower()] = None if v in ("", "-", "—") else v
+    return out
+
+
+def numbered(text):
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^\s*(\d+)\.\s+(.*)", line)
+        if m:
+            out.append(m.group(2).strip())
+        elif out and line.strip():
+            out[-1] += " " + line.strip()
+    return out
+
+
+def lead(text):
+    m = re.match(r"^(\d+)\.?(?:\s+(.*))?$", text, re.S)
+    return (int(m.group(1)), (m.group(2) or "").strip()) if m else (None, text)
+
+
+def linkify(text, effort):
+    d = os.path.realpath(f"{ROOT}/{effort}")
+
+    def href(path):
+        real = os.path.realpath(os.path.join(d, path))
+        return f"/{effort}/files/{urllib.parse.quote(os.path.relpath(real, d))}" if real.startswith(d + os.sep) and os.path.isfile(real) else None
+
+    def labelled(m):
+        url = None if re.match(r"^(https?:|#|/)", m.group(2)) else href(m.group(2))
+        return f"[{m.group(1)}]({url})" if url else m.group(0)
+
+    def code(m):
+        url = href(m.group(1))
+        return f"[{m.group(0)}]({url})" if url else m.group(0)
+    text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", labelled, text)
+    return re.sub(r"(?<!\[)`([^`\n]+)`", code, text)
+
+
+def link_sources(text, effort):
+    toks = re.findall(r"\[[^\]]+\]\([^)]+\)|`[^`]+`|https?://[^\s,]+", text)
+    return [f"[{t}]({t})" if t.startswith("http") else linkify(t, effort) for t in toks]
+
+
+def parse_items(block, effort):
+    items = []
+    for chunk in re.split(r"^### ", block, flags=re.M)[1:]:
+        head, _, body = chunk.partition("\n")
+        parts = [p.strip() for p in head.split("·", 2)]
+        it = {"id": parts[0]}
+        if len(parts) == 3:
+            it["kind"], it["title"] = parts[1], parts[2]
+        name = None
+        raw = {}
+        for line in body.splitlines():
+            m = re.match(r"^- \*\*(.+?)(?::\*\*|\*\*:)\s*(.*)", line)
+            if m:
+                name = m.group(1).strip().lower()
+                raw[name] = [m.group(2)] if m.group(2) else []
+            elif name and line.strip():
+                raw[name].append(line[2:] if line.startswith("  ") else line)
+        for k, lines in raw.items():
+            key = FIELDS.get(k)
+            if not key:
+                continue
+            text = "\n".join(lines).strip()
+            if key == "options":
+                opts = []
+                for o in numbered(text):
+                    m = re.match(r"^(.+?[.?!])\s+(.*)$", o)
+                    opts.append({"label": m.group(1).rstrip("."), "effect": m.group(2)} if m else {"label": o.rstrip("."), "effect": ""})
+                it["options"] = opts
+            elif key == "pick":
+                it["pick"], it["pickWhy"] = lead(text)
+            elif key == "prime":
+                it["primePick"], it["prime"] = lead(text)
+            elif key == "sources":
+                it["sources"] = link_sources(text, effort)
+            else:
+                it[key] = linkify(text, effort)
+        items.append(it)
+    return items
+
+
+def build(effort, bot):
+    d = f"{ROOT}/{effort}"
+    path = f"{d}/reports/{bot}.md"
+    if not os.path.isfile(path):
+        die(f"no report at {path}")
+    report = open(path).read()
+    lines = report.splitlines()
+    status = re.match(r"^status:\s*(\S+)", lines[0]) if lines else None
+    h = header(lines[1]) if len(lines) > 1 else {}
+    rnd = re.match(r"^r?(\d+)$", h.get("round") or "")
+    if not status:
+        die("the report's first line is not `status: <status>`")
+    if not rnd:
+        die("the report header has no `round: r<N>`")
+    rounds = [m.start() for m in re.finditer(r"^## Summary\b", report, re.M)]
+    current_round = report[:rounds[1]] if len(rounds) > 1 else report
+    sec = sections(current_round)
+    if "decisions" not in sec:
+        die("the report has no ## Decisions block")
+
+    tasks = [t.strip() for t in (h.get("tasks") or "").split(",") if t.strip()]
+    pr_ref = (h.get("pr") or "").split(" ")[0]
+    pr_m = re.search(r"/pull/(\d+)$|^#?(\d+)$", pr_ref)
+    pr = {"number": int(pr_m.group(1) or pr_m.group(2)), "url": pr_ref if pr_ref.startswith("http") else None} if pr_m else None
+    page = f"{bot}-r{rnd.group(1)}"
+    commit_m = re.match(r"^`?([0-9a-f]{7,40})`?\s*(?:\((.*)\))?", h.get("commit") or "")
+    card = next((t for t in read_json(f"{d}/tasks.json", []) if tasks and t.get("id") == tasks[0]), {})
+    repo = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+
+    items = parse_items(sec["decisions"], effort)
+    problems = []
+    pdir = f"{d}/desk/{page}"
+    if os.path.isfile(f"{pdir}/prime.md"):
+        byid = {it["id"]: it for it in items}
+        for extra in parse_items(open(f"{pdir}/prime.md").read(), effort):
+            if "kind" in extra:
+                items.append(extra)
+            elif extra["id"] in byid:
+                byid[extra["id"]].update({k: v for k, v in extra.items() if k != "id"})
+            else:
+                problems.append(f"prime.md: {extra['id']} matches no item")
+    for it in items:
+        if it.get("kind") not in KINDS:
+            problems.append(f"{it['id']}: kind is not one of {', '.join(KINDS)}")
+            continue
+        if it["kind"] in ("decide", "go") and blank(it.get("notVerified")):
+            problems.append(f"{it['id']}: no Not verified line")
+        if it["kind"] != "decided" and not it.get("sources"):
+            problems.append(f"{it['id']}: no Sources line")
+        for src in it.get("sources") or []:
+            m = re.match(r"^\[[^\]]+\]\((?!https?:|#|/)([^)]*)\)$", src)
+            if m:
+                problems.append(f"{it['id']}: no file at {m.group(1)} under the effort folder")
+        if it["kind"] == "decided":
+            it["by"] = "prime" if it["id"].startswith("P") else "bot"
+
+    facts = []
+    for line in sec.get("facts", "").splitlines():
+        m = re.match(r"^- \*\*(.+?)(?::\*\*|\*\*:)\s*(.*)", line)
+        if m:
+            facts.append([m.group(1), linkify(m.group(2), effort)])
+        elif facts and line.strip():
+            facts[-1][1] += " " + linkify(line.strip(), effort)
+    if not any(f[0].lower() == "not verified" and not blank(f[1]) for f in facts):
+        problems.append("Facts: no Not verified line")
+    anchors = headings(current_round)
+    for where, text in [("Facts", json.dumps(facts))] + [(it["id"], json.dumps(it)) for it in items]:
+        for a in re.findall(r"\]\(#([^)\s]+)\)", text):
+            if a not in anchors:
+                problems.append(f"{where}: no heading for #{a} in this round")
+
+    return problems, page, report, {
+        "effort": effort, "page": page, "bot": bot, "status": status.group(1), "round": int(rnd.group(1)),
+        "tasks": tasks, "task": {"title": card.get("title") or bot, "ticket": card.get("ticket"), "ticketUrl": card.get("ticketUrl")},
+        "pr": pr, "branch": h.get("branch", "").split()[0] if h.get("branch") else None,
+        "commit": commit_m.group(1) if commit_m else None, "commitNote": (commit_m.group(2) or "") if commit_m else "",
+        "repo": repo.stdout.strip() if repo.returncode == 0 else None,
+        "posted": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "summary": linkify(sec.get("summary", ""), effort), "facts": facts, "items": items,
+    }
+
+
+def answering():
+    try:
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(BASE + "/", timeout=1)
+    except urllib.error.HTTPError:
+        pass
+    except OSError:
+        return False
+    return True
+
+
+def ensure_server():
+    if answering():
+        return
+    os.makedirs(f"{ROOT}/.desk", exist_ok=True)
+    log = open(f"{ROOT}/.desk/server.log", "a")
+    subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), "serve"], stdin=subprocess.DEVNULL,
+                     stdout=log, stderr=log, start_new_session=True)
+    for _ in range(50):
+        time.sleep(0.1)
+        if answering():
+            return
+    die(f"the server did not start; see {ROOT}/.desk/server.log")
+
+
+def post(effort, bot):
+    if not NAME.match(effort) or not os.path.isdir(f"{ROOT}/{effort}"):
+        die(f"no effort at {ROOT}/{effort}")
+    problems, page, report, data = build(effort, bot)
+    if problems:
+        for p in problems:
+            print(p)
+        sys.exit(1)
+    pdir = f"{ROOT}/{effort}/desk/{page}"
+    os.makedirs(pdir, exist_ok=True)
+    with open(f"{pdir}/page.json", "w") as f:
+        json.dump(data, f, indent=1)
+    with open(f"{pdir}/report.md", "w") as f:
+        f.write(report)
+    ensure_server()
+    n = {k: sum(it["kind"] == k for it in data["items"]) for k in KINDS}
+    print(f"page     {BASE}/{effort}/{page}")
+    print(f"items    {n['decide']} decide · {n['do']} do · {n['go']} go · {n['decided']} decided")
+
+
+def git(repo, *args):
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def pages(effort):
+    d = f"{ROOT}/{effort}/desk"
+    out = {}
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        p = read_json(f"{d}/{name}/page.json", None)
+        if p:
+            out[name] = p
+    return out
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def rows(path):
+    out = []
+    try:
+        with open(path) as f:
+            for line in f:
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return out
+
+
+def append(path, row):
+    with LOCK, open(path, "a") as f:
+        f.write(json.dumps(row) + "\n")
+
+
+def replay(pdir):
+    values, drafts, sends = {}, {}, []
+    for r in rows(f"{pdir}/answers.jsonl"):
+        if r.get("send"):
+            sends.append({"t": r["t"], "values": json.loads(json.dumps(values)), "notes": {k: v for k, v in drafts.items() if v.strip()}})
+            drafts = {}
+        elif r.get("field") == "note":
+            drafts[r["item"]] = r["value"]
+        else:
+            values.setdefault(r["item"], {})[r["field"]] = r["value"]
+    return values, drafts, sends
+
+
+def answered(v):
+    return bool(v.get("pick") or v.get("result") or v.get("overrule"))
+
+
+def live(pidfile):
+    try:
+        pid = int(open(pidfile).read())
+    except (OSError, ValueError):
+        return None
+    args = subprocess.run(["ps", "-o", "args=", "-p", str(pid)], capture_output=True, text=True).stdout
+    return pid if "prime-desk" in args and " wait " in args + " " else None
+
+
+def state(effort, page, all_pages):
+    p = all_pages[page]
+    head = None
+    if p.get("repo") and p.get("branch") and p.get("commit"):
+        head = (git(p["repo"], "rev-parse", "--verify", "-q", f"refs/heads/{p['branch']}") or "").strip() or None
+    key = page.rsplit("-r", 1)[0]
+    newer = [n for n, q in all_pages.items() if n.rsplit("-r", 1)[0] == key and q["round"] > p["round"]]
+    pdir = f"{ROOT}/{effort}/desk/{page}"
+    values, drafts, sends = replay(pdir)
+    sent = sends[-1]["values"] if sends else {}
+    replies = rows(f"{pdir}/replies.jsonl")
+    thread, states, done_at = {}, {}, {}
+    for s in sends:
+        for item, text in s["notes"].items():
+            thread.setdefault(item, []).append({"by": "you", "t": s["t"], "text": text})
+    for r in replies:
+        if r.get("text"):
+            thread.setdefault(r["item"], []).append({"by": "prime", "t": r["t"], "text": r["text"]})
+        if r.get("done"):
+            done_at[r["item"]] = r["t"]
+    for it in p["items"]:
+        states[it["id"]] = "done" if it["id"] in done_at else "answered" if answered(sent.get(it["id"], {})) else "open"
+    for msgs in thread.values():
+        msgs.sort(key=lambda m: m["t"])
+    return {
+        "stale": head if head and not head.startswith(p["commit"]) else None,
+        "superseded": max(newer, key=lambda n: all_pages[n]["round"]) if newer else None,
+        "listening": bool(live(f"{ROOT}/{effort}/desk/wait.pid")),
+        "values": values, "drafts": drafts, "thread": thread, "states": states, "doneAt": done_at,
+        "sent": sends[-1]["t"] if sends else None,
+    }
+
+
+def overview(effort, all_pages):
+    d = f"{ROOT}/{effort}"
+    brief = open(f"{d}/brief.md").read() if os.path.isfile(f"{d}/brief.md") else ""
+    title = (re.search(r"^#\s+(.*)", brief, re.M) or [None, effort])[1].strip()
+    newest = {}
+    for name, p in all_pages.items():
+        key = name.rsplit("-r", 1)[0]
+        if key not in newest or p["round"] > all_pages[newest[key]]["round"]:
+            newest[key] = name
+    cards, latest = [], {}
+    for name in newest.values():
+        p, st = all_pages[name], state(effort, name, all_pages)
+        for t in p["tasks"]:
+            if t not in latest or p["posted"] > all_pages[latest[t]]["posted"]:
+                latest[t] = name
+        items = [{"id": it["id"], "kind": it["kind"], "title": it["title"], "state": st["states"][it["id"]]}
+                 for it in p["items"] if it["kind"] != "decided" and st["states"][it["id"]] != "done"]
+        if items:
+            cards.append({"page": name, "pr": p["pr"]["number"] if p.get("pr") else None, "round": p["round"], "title": p["task"]["title"],
+                          "status": p["status"], "bot": p["bot"], "posted": p["posted"], "stale": bool(st["stale"]), "open": items})
+    cards.sort(key=lambda c: c["posted"], reverse=True)
+    tasks = read_json(f"{d}/tasks.json", [])
+    for t in tasks:
+        if t.get("id") in latest:
+            q = all_pages[latest[t["id"]]]
+            t["page"] = {"page": latest[t["id"]], "label": (f"#{q['pr']['number']} " if q.get("pr") else "") + f"r{q['round']}"}
+    return {
+        "view": "main", "effort": effort, "title": title, "now": sections(brief).get("now", ""), "updated": now(),
+        "board": os.path.isfile(f"{d}/board.html"), "listening": bool(live(f"{d}/desk/wait.pid")), "pages": cards, "tasks": tasks,
+    }
+
+
+def render(title, data):
+    page = open(f"{PLUGIN}/templates/desk.html").read()
+    page = page.replace("__TITLE__", html.escape(title))
+    return page.replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def send(self, code, body, ctype="text/plain; charset=utf-8"):
+        body = body.encode() if isinstance(body, str) else body
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def foreign(self):
+        host = self.headers.get("Host") or ""
+        if host == f"{HOST}:{PORT}":
+            return False
+        hint = f": open {BASE}{self.path} instead" if host.split(":")[0] == "localhost" else ""
+        self.send(403, f"forbidden{hint}\n")
+        return True
+
+    def do_GET(self):
+        if self.foreign():
+            return
+        if self.path == "/favicon.ico":
+            return self.send(204, b"")
+        parts = [urllib.parse.unquote(p) for p in urllib.parse.urlsplit(self.path).path.split("/")[1:]]
+        if parts == [""]:
+            efforts = sorted(e for e in os.listdir(ROOT) if NAME.match(e) and os.path.isdir(f"{ROOT}/{e}/desk"))
+            return self.send(200, render("Desk", {"view": "index", "efforts": efforts}), "text/html; charset=utf-8")
+        if not parts or not NAME.match(parts[0]) or not os.path.isdir(f"{ROOT}/{parts[0]}"):
+            return self.send(404, "not found")
+        effort, rest = parts[0], [r for r in parts[1:] if r]
+        if rest[:1] == ["files"]:
+            return self.file(effort, "/".join(rest[1:]))
+        if rest == ["board"]:
+            path = f"{ROOT}/{effort}/board.html"
+            return self.send(200, open(path, "rb").read(), "text/html; charset=utf-8") if os.path.isfile(path) else self.send(404, "no board.html")
+        all_pages = pages(effort)
+        if not rest:
+            return self.send(200, render(f"{effort} · desk", overview(effort, all_pages)), "text/html; charset=utf-8")
+        if rest == ["state"]:
+            return self.send(200, json.dumps(overview(effort, all_pages)), "application/json")
+        if rest[0] not in all_pages:
+            return self.send(404, "not found")
+        page, view = rest[0], rest[1:]
+        p = all_pages[page]
+        if view == ["state"]:
+            return self.send(200, json.dumps(state(effort, page, all_pages)), "application/json")
+        if view == ["diff"]:
+            base = (git(p["repo"], "merge-base", "origin/main", p["commit"]) or "").strip() if p.get("repo") and p.get("commit") else None
+            diff = git(p["repo"], "diff", base, p["commit"]) if base else None
+            return self.send(200, diff) if diff is not None else self.send(404, "no diff: the page has no repo or commit, or it shares no base with origin/main")
+        if view:
+            return self.send(404, "not found")
+        data = dict(p, view="report", report=linkify(open(f"{ROOT}/{effort}/desk/{page}/report.md").read(), effort), state=state(effort, page, all_pages))
+        title = f"#{p['pr']['number']} r{p['round']}" if p.get("pr") else page
+        self.send(200, render(f"{title} · {effort}", data), "text/html; charset=utf-8")
+
+    def do_POST(self):
+        if self.foreign():
+            return
+        if self.headers.get("X-Desk") != "1":
+            return self.send(403, "forbidden")
+        parts = [urllib.parse.unquote(p) for p in urllib.parse.urlsplit(self.path).path.split("/")[1:]]
+        if len(parts) != 3 or not NAME.match(parts[0]) or parts[2] not in ("answer", "send"):
+            return self.send(404, "not found")
+        effort, page, action = parts
+        p = pages(effort).get(page) if os.path.isdir(f"{ROOT}/{effort}") else None
+        if not p:
+            return self.send(404, "not found")
+        path = f"{ROOT}/{effort}/desk/{page}/answers.jsonl"
+        if action == "send":
+            append(path, {"t": now(), "send": True})
+            return self.send(200, "ok")
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1 << 20)))
+        except ValueError:
+            return self.send(400, "bad json")
+        if body.get("item") not in {it["id"] for it in p["items"]} or body.get("field") not in ANSWERS:
+            return self.send(400, "unknown item or field")
+        append(path, {"t": now(), "item": body["item"], "field": body["field"], "value": body.get("value")})
+        self.send(200, "ok")
+
+    def file(self, effort, rel):
+        d = os.path.realpath(f"{ROOT}/{effort}")
+        real = os.path.realpath(os.path.join(d, rel))
+        if not real.startswith(d + os.sep) or not os.path.isfile(real):
+            return self.send(404, "not found")
+        ext = os.path.splitext(real)[1].lower()
+        ctype = mimetypes.guess_type(real)[0] if ext in IMAGES else "text/plain; charset=utf-8"
+        self.send(200, open(real, "rb").read(), ctype)
+
+
+def digest(effort, page, p, sends, start):
+    labels = {it["id"]: it for it in p["items"]}
+    before = sends[start - 1]["values"] if start else {}
+    after = sends[-1]["values"]
+    notes = {}
+    for s in sends[start:]:
+        for item, text in s["notes"].items():
+            notes.setdefault(item, []).append(text)
+    out = [f"desk     {effort} · {page} · sent {sends[-1]['t'][11:16]} · {BASE}/{effort}/{page}"]
+    for it in p["items"]:
+        i, old, new, said = it["id"], before.get(it["id"], {}), after.get(it["id"], {}), list(notes.get(it["id"], []))
+        lines = []
+        if new.get("pick") != old.get("pick") or (new.get("pick") == "own" and new.get("own") != old.get("own")):
+            k = new.get("pick")
+            if k == "own":
+                lines.append(f"answer: {new.get('own') or ''}")
+            elif isinstance(k, int) and 0 < k <= len(it.get("options") or []):
+                lines.append(f'pick {k} "{it["options"][k - 1]["label"]}"')
+            else:
+                lines.append("pick cleared")
+        if new.get("result") != old.get("result") or new.get("resultText") != old.get("resultText"):
+            word = {"done": "done", "couldnt": "couldn't"}.get(new.get("result"), "result")
+            lines.append(word + (f": {new['resultText']}" if new.get("resultText") else ""))
+        if bool(new.get("overrule")) != bool(old.get("overrule")):
+            lines.append(f"overrule: {said.pop(0)}" if new.get("overrule") and said else "overrule" if new.get("overrule") else "overrule withdrawn")
+        lines += [f"note: {t}" for t in said]
+        for n, line in enumerate(lines):
+            out.append(f"{i if n == 0 else '':<8} " + line.replace("\n", "\n         "))
+    still = [it["id"] for it in p["items"] if it["kind"] in ("decide", "do") and not answered(after.get(it["id"], {}))]
+    if still:
+        out.append(f"{'open':<8} " + " ".join(still))
+    return "\n".join(out)
+
+
+def wait(effort):
+    d = f"{ROOT}/{effort}/desk"
+    if not NAME.match(effort) or not os.path.isdir(f"{ROOT}/{effort}"):
+        die(f"no effort at {ROOT}/{effort}")
+    os.makedirs(d, exist_ok=True)
+    pid = live(f"{d}/wait.pid")
+    if pid:
+        die(f"already waiting (pid {pid})", 2)
+    with open(f"{d}/wait.pid", "w") as f:
+        f.write(str(os.getpid()))
+    try:
+        while True:
+            delivered = read_json(f"{d}/delivered.json", {})
+            out = []
+            for page, p in pages(effort).items():
+                sends = replay(f"{d}/{page}")[2]
+                if len(sends) > delivered.get(page, 0):
+                    out.append(digest(effort, page, p, sends, delivered.get(page, 0)))
+                    delivered[page] = len(sends)
+            if out:
+                print("\n\n".join(out), flush=True)
+                with open(f"{d}/delivered.json", "w") as f:
+                    json.dump(delivered, f)
+                return
+            time.sleep(2)
+    finally:
+        if live(f"{d}/wait.pid") == os.getpid():
+            os.remove(f"{d}/wait.pid")
+
+
+def reply(effort, page, item, text, done):
+    p = pages(effort).get(page) if NAME.match(effort) else None
+    if not p:
+        die(f"no page {page} in {effort}")
+    if item not in {it["id"] for it in p["items"]}:
+        die(f"no item {item} on {page}")
+    if not text and not done:
+        die("give a text, --done, or both")
+    append(f"{ROOT}/{effort}/desk/{page}/replies.jsonl", {"t": now(), "item": item, "text": text, "done": done})
+    print(f"reply    {page} {item}" + (" · done" if done else ""))
+
+
+def serve():
+    os.makedirs(f"{ROOT}/.desk", exist_ok=True)
+    try:
+        srv = http.server.ThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError as e:
+        die(f"cannot bind {HOST}:{PORT}: {e.strerror}")
+    with open(f"{ROOT}/.desk/server.pid", "w") as f:
+        f.write(str(os.getpid()))
+    print(f"serving  {BASE}", flush=True)
+    srv.serve_forever()
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["post"] and len(args) == 3:
+        post(args[1], args[2])
+    elif args[:1] == ["wait"] and len(args) == 2:
+        wait(args[1])
+    elif args[:1] == ["reply"] and len(args) >= 4:
+        rest = args[4:]
+        done = "--done" in rest
+        reply(args[1], args[2], args[3], " ".join(a for a in rest if a != "--done"), done)
+    elif args == ["serve"]:
+        serve()
+    else:
+        die('usage: prime-desk post <effort> <bot> | wait <effort> | reply <effort> <page> <item> "<text>" [--done] | serve')
+
+
+main()

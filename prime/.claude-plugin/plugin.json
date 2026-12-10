@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "prime",
+  "version": "0.1.0",
+  "displayName": "Prime",
+  "description": "Prime is the user's chief of staff for one effort: independent Claude bots in Herdr workspaces do the work, prime advises them, decides what is safe, keeps the record and the dashboard, and briefs the user.",
+  "author": { "name": "Hein Thant" }
+}

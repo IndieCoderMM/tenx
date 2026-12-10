@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Render an effort's dashboard and check its tasks against GitHub.
+
+    prime-board <effort> [--no-check]
+
+Reads brief.md (title, Goal, Outcome, Needs you, Now), tasks.json, log.tsv and
+each task's tasks/<id>/plan.md (phase progress) from
+~/claude-artifacts/<effort>/ and writes board.html there. Each task with a `pr` is
+compared with the PR's state on GitHub; a mismatch prints a DRIFT line and shows on
+the page. Fix drift in tasks.json, then run it again.
+"""
+import csv, html, json, os, re, subprocess, sys
+from datetime import datetime
+
+DONE = {"merged", "live", "closed"}
+
+
+def die(msg):
+    sys.exit(f"prime-board: {msg}")
+
+
+def sections(text):
+    out, name = {}, None
+    for line in text.splitlines():
+        m = re.match(r"^##\s+(.*)", line)
+        if m:
+            name = m.group(1).strip().lower()
+            out[name] = []
+        elif name:
+            out[name].append(line)
+    return {k: "\n".join(v).strip() for k, v in out.items()}
+
+
+def bullets(block):
+    return [re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", l).strip() for l in block.splitlines() if re.match(r"^\s*(?:[-*]|\d+\.)\s+", l)]
+
+
+def pr_state(pr):
+    r = subprocess.run(["gh", "pr", "view", str(pr), "--json", "state,number,url"], capture_output=True, text=True)
+    return json.loads(r.stdout) if r.returncode == 0 else None
+
+
+def drift(task, pr):
+    stage, state = task.get("stage", "todo"), pr["state"]
+    if state == "MERGED" and stage not in DONE:
+        return f"PR #{pr['number']} is merged, stage is {stage}"
+    if state == "CLOSED" and stage not in ("dropped", "closed"):
+        return f"PR #{pr['number']} is closed without merge, stage is {stage}"
+    if state == "OPEN" and stage in DONE:
+        return f"PR #{pr['number']} is still open, stage is {stage}"
+    return None
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0].startswith("-"):
+        die("usage: prime-board <effort> [--no-check]")
+    effort, check = args[0], "--no-check" not in args
+    d = os.path.expanduser(f"~/claude-artifacts/{effort}")
+    if not os.path.isfile(f"{d}/brief.md"):
+        die(f"no brief at {d}/brief.md")
+
+    brief = open(f"{d}/brief.md").read()
+    title = (re.search(r"^#\s+(.*)", brief, re.M) or [None, effort])[1].strip()
+    sec = sections(brief)
+    tasks = json.load(open(f"{d}/tasks.json")) if os.path.isfile(f"{d}/tasks.json") else []
+
+    decisions = []
+    if os.path.isfile(f"{d}/log.tsv"):
+        with open(f"{d}/log.tsv", newline="") as f:
+            rows = [r for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)]
+        decisions = [r for r in rows if r.get("kind") == "decision" and r.get("by") in ("human", "prime")][-10:][::-1]
+
+    for t in tasks:
+        plan = f"{d}/tasks/{t.get('id', '')}/plan.md"
+        if os.path.isfile(plan):
+            marks = re.findall(r"^- \[([ xX])\] Phase", open(plan).read(), re.M)
+            if marks:
+                t["phases"] = [sum(m != " " for m in marks), len(marks)]
+
+    drifts = []
+    for t in tasks:
+        if check and t.get("pr"):
+            pr = pr_state(t["pr"])
+            if pr is None:
+                drifts.append(f"{t.get('id', '?')}: cannot read PR {t['pr']}")
+                continue
+            t["prNumber"], t["prUrl"], t["prState"] = pr["number"], pr["url"], pr["state"]
+            msg = drift(t, pr)
+            if msg:
+                drifts.append(f"{t.get('id', '?')}: {msg}")
+
+    data = {
+        "effort": effort,
+        "title": title,
+        "goal": sec.get("goal", ""),
+        "outcome": sec.get("outcome", ""),
+        "needs": bullets(sec.get("needs you", "")),
+        "now": sec.get("now", ""),
+        "tasks": tasks,
+        "decisions": decisions,
+        "drift": drifts,
+        "updated": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
+        "checked": check,
+    }
+    root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    page = open(f"{root}/templates/board.html").read()
+    page = page.replace("__TITLE__", html.escape(f"{title} board"))
+    page = page.replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
+    open(f"{d}/board.html", "w").write(page)
+
+    for line in drifts:
+        print(f"DRIFT    {line}")
+    print(f"board    {d}/board.html · {len(tasks)} tasks · {len(drifts)} drift" + ("" if check else " (GitHub not checked)"))
+
+
+main()

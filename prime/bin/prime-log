@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Append one row to an effort's log.tsv: time, bot, kind, by, text, proof.
+#
+#   prime-log <effort> <decision|check|shipped|finding|problem> "<text>" [--bot <bot>] [--by human|prime|bot] [--proof "<line>"]
+#
+# --by defaults to bot when --bot is given, else prime.
+set -euo pipefail
+
+die() { echo "prime-log: $1" >&2; exit 1; }
+
+effort="${1:-}"; kind="${2:-}"; text="${3:-}"
+[ -n "$effort" ] && [ -n "$kind" ] && [ -n "$text" ] ||
+  die 'usage: prime-log <effort> <decision|check|shipped|finding|problem> "<text>" [--bot <bot>] [--by human|prime|bot] [--proof "<line>"]'
+shift 3
+case "$kind" in decision|check|shipped|finding|problem) ;; *) die "unknown kind $kind" ;; esac
+
+bot=; by=; proof=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --bot) bot="${2:?--bot needs a name}"; shift 2 ;;
+    --by) by="${2:?--by needs a value}"; shift 2 ;;
+    --proof) proof="${2:?--proof needs a line}"; shift 2 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+[ -n "$by" ] || { [ -n "$bot" ] && by=bot || by=prime; }
+case "$by" in human|prime|bot) ;; *) die "--by is human, prime or bot" ;; esac
+
+dir="$HOME/claude-artifacts/$effort"
+[ -d "$dir" ] || die "no effort at $dir"
+log="$dir/log.tsv"
+[ -f "$log" ] || printf 'time\tbot\tkind\tby\ttext\tproof\n' > "$log"
+
+flat() { printf '%s' "$1" | tr '\t\n' '  '; }
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%Y-%m-%dT%H:%M%z)" "${bot:--}" "$kind" "$by" "$(flat "$text")" "$(flat "$proof")" >> "$log"

@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --sunk: #eceff3; --ink: #141a23; --muted: #566072; --line: #dbe0e8;
+  --accent: #0b6b62; --accent-soft: #dcf0ec;
+  --ok: #1a7a44; --ok-soft: #dff2e6; --warn: #8f5400; --warn-soft: #faecd2; --crit: #b42f25; --crit-soft: #f9e1de;
+  --idle: #7b8596; --idle-soft: #e9ecf1;
+  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1218; --surface: #161c25; --sunk: #1d2430; --ink: #e6eaf1; --muted: #9aa4b5; --line: #2a323f;
+    --accent: #58cbbc; --accent-soft: #14332f;
+    --ok: #65d28f; --ok-soft: #163223; --warn: #f0b354; --warn-soft: #382a0f; --crit: #f38478; --crit-soft: #3c1b18;
+    --idle: #8893a5; --idle-soft: #222a36; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.5; }
+.page { max-width: 920px; margin: 0 auto; padding: 14px 16px 96px; display: flex; flex-direction: column; gap: 22px; }
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 21px; line-height: 1.2; } h2 { font-size: 15px; } h3 { font-size: 14.5px; line-height: 1.35; }
+p { margin: 0; }
+a { color: var(--accent); text-underline-offset: 2px; }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--sunk); padding: 0 4px; border-radius: 3px; overflow-wrap: anywhere; }
+pre { font-family: var(--mono); font-size: 12.5px; background: var(--sunk); padding: 8px 64px 8px 10px; border-radius: 6px; margin: 4px 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
+pre button.copy { position: absolute; top: 4px; right: 4px; }
+ul, ol { margin: 2px 0; padding-left: 20px; }
+li + li { margin-top: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.chip { display: inline-block; font-size: 11px; font-weight: 600; line-height: 1.6; padding: 0 7px; border-radius: 999px; white-space: nowrap; background: var(--idle-soft); color: var(--idle); vertical-align: 1px; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); } .chip.accent { background: var(--accent-soft); color: var(--accent); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); } .chip.crit { background: var(--crit-soft); color: var(--crit); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; padding: 6px 16px; }
+button:disabled { opacity: 0.5; cursor: default; }
+textarea, input[type=text] { font: inherit; font-size: 13px; width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: var(--ink); }
+textarea { min-height: 34px; resize: vertical; }
+
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+.bar .crumbs a { text-decoration: none; }
+.listen { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.listen::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.listen.off::before { background: var(--warn); }
+
+header.head { display: flex; flex-direction: column; gap: 6px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.meta b { color: var(--ink); font-weight: 500; }
+.banners { display: flex; flex-direction: column; gap: 8px; }
+.banners:empty { display: none; }
+.banner { border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.banner.stale { background: var(--crit-soft); color: var(--ink); border: 1px solid var(--crit); }
+.banner.info { background: var(--sunk); }
+.summary { padding: 10px 14px; }
+.facts { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 14px; margin: 0; padding: 10px 14px; }
+.facts dt { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding-top: 2px; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts dd.gap { color: var(--warn); }
+
+section { display: flex; flex-direction: column; gap: 10px; }
+.section-head { display: flex; align-items: baseline; gap: 10px; }
+.item { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 12px; }
+.item.answered { border-color: var(--ok); }
+.item .top { display: flex; gap: 8px; align-items: baseline; }
+.item .top h3 { flex: 1; }
+.id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.why { color: var(--ink); }
+.opts { display: flex; flex-direction: column; gap: 4px; }
+.opt { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.opt:hover { border-color: var(--accent); }
+.opt input { margin: 3px 0 0; }
+.opt .label { font-weight: 500; }
+.opt .label .chip { margin-left: 6px; }
+.opt .eff { grid-column: 2; color: var(--muted); font-size: 13px; }
+.prime { font-size: 13px; padding: 6px 10px; border-radius: 6px; background: var(--accent-soft); }
+.prime b { color: var(--accent); }
+.go { font-size: 13px; padding: 6px 10px; border-radius: 6px; background: var(--warn-soft); }
+.go b { color: var(--warn); }
+.go.given { background: var(--ok-soft); } .go.given b { color: var(--ok); }
+.fields { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: 13px; }
+.fields dt { color: var(--muted); font-size: 12px; padding-top: 1px; }
+.fields dd { margin: 0; overflow-wrap: anywhere; }
+.fields dd ul { padding-left: 16px; }
+.thread { display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.thread .row { display: flex; gap: 8px; align-items: flex-start; }
+.thread .row textarea { flex: 1; }
+.result { display: flex; gap: 14px; font-size: 13px; }
+.decided { padding: 0; margin: 0; }
+.decided li { list-style: none; padding: 8px 14px; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; }
+.decided li + li { border-top: 1px solid var(--line); margin: 0; }
+.decided .call { font-weight: 500; }
+.decided .sub { grid-column: 2; font-size: 13px; color: var(--muted); }
+.decided .sub.wide { grid-column: 2 / 4; }
+.decided label { font-size: 12.5px; white-space: nowrap; }
+.decided .chip { grid-column: 3; justify-self: end; }
+.msg.prime b { color: var(--accent); }
+
+.sendbar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); }
+.sendbar .in { max-width: 920px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 14px; font-size: 13px; }
+.sendbar .count { flex: 1; }
+details.report > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 10px 16px; }
+.md h2, .md h3 { font-size: 14.5px; margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); scroll-margin-top: 12px; }
+.md h4 { font-size: 13.5px; margin: 10px 0 2px; }
+.md p { margin: 4px 0; }
+.reportbody { padding: 4px 16px 12px; font-size: 13.5px; }
+.reportbody :target { background: var(--warn-soft); }
+.nowline { font-size: 13px; padding: 8px 12px; border-radius: 6px; background: var(--sunk); }
+.prcard { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.prcard .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.prcard ul { list-style: none; padding: 0; margin: 0; }
+.prcard li { display: grid; grid-template-columns: 30px 112px minmax(0, 1fr) auto; gap: 8px; padding: 3px 0; align-items: baseline; }
+.prcard li .chip { justify-self: start; }
+table.tasks { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.tasks td, table.tasks th { padding: 6px 10px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
+table.tasks th { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); border-top: 0; }
+table.tasks td.t { font-weight: 500; }
+table.tasks td.n { color: var(--muted); }
+details.done > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 8px 10px; }
+</style>
+
+<div class="page" id="page"></div>
+<div class="sendbar" id="sendbar" hidden><div class="in"><span class="count" id="count"></span><span class="muted small" id="sendnote">Saved as you go. Send wakes prime. Nothing here approves a push or a post.</span><button class="primary" id="send">Send to prime</button></div></div>
+
+<script>
+(function () {
+  var D = /*DATA*/null;
+  var KIND = { decide: ["decide", "warn"], "do": ["do", "accent"], go: ["your go in chat", "crit"], decided: ["decided", ""] };
+  var STATUS = { consult: "warn", blocked: "crit", done: "ok", plan: "accent", pass: "ok", fail: "crit", working: "" };
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function add(p) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) p.appendChild(arguments[i]); return p; }
+  function chip(text, tone) { return el("span", "chip " + (tone || ""), text); }
+  function link(text, href) {
+    if (!/^(https?:\/\/|\/|#)/i.test(href)) return el("span", null, text);
+    var a = el("a", null, text); a.href = href;
+    if (/^https?:/i.test(href)) { a.target = "_blank"; a.rel = "noopener"; }
+    return a;
+  }
+  function slug(s) { return String(s).toLowerCase().replace(/[`*'’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function when(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.getDate() + " " + MONTHS[d.getMonth()] + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function clock(iso) { var d = new Date(iso); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+
+  function inline(e, s) {
+    var re = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/;
+    String(s || "").split(re).forEach(function (p) {
+      if (!p) return;
+      var m;
+      if (/^`.+`$/.test(p)) e.appendChild(el("code", null, p.slice(1, -1)));
+      else if (/^\*\*.+\*\*$/.test(p)) e.appendChild(inline(el("b"), p.slice(2, -2)));
+      else if ((m = p.match(/^\[([^\]]+)\]\(([^)]+)\)$/))) e.appendChild(inline(link("", m[2]), m[1]));
+      else e.appendChild(document.createTextNode(p));
+    });
+    return e;
+  }
+
+  function md(src) {
+    var root = el("div", "md"), lines = String(src || "").split("\n"), i = 0, stack = [{ indent: -1, node: root }];
+    function top() { return stack[stack.length - 1]; }
+    while (i < lines.length) {
+      var line = lines[i].replace(/\t/g, "  "), m;
+      if (/^\s*```/.test(line)) {
+        var buf = [], ind = line.match(/^\s*/)[0].length; i++;
+        while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++].replace(/\t/g, "  ").slice(ind));
+        i++;
+        var pre = el("pre", null, buf.join("\n")), cp = el("button", "copy", "Copy");
+        cp.onclick = (function (t) { return function () { navigator.clipboard && navigator.clipboard.writeText(t); }; })(buf.join("\n"));
+        pre.appendChild(cp);
+        (top().li || top().node).appendChild(pre); continue;
+      }
+      if (!line.trim()) { i++; continue; }
+      if ((m = line.match(/^(#{1,4})\s+(.*)/))) {
+        stack = [stack[0]];
+        var h = inline(el("h" + Math.min(m[1].length + 1, 4)), m[2]); h.id = slug(h.textContent); root.appendChild(h); i++; continue;
+      }
+      if ((m = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)/))) {
+        var indent = m[1].length, ordered = /\d/.test(m[2]);
+        while (stack.length > 1 && top().indent > indent) stack.pop();
+        if (top().indent < indent) {
+          var list = el(ordered ? "ol" : "ul"); (top().li || top().node).appendChild(list);
+          stack.push({ indent: indent, node: list });
+        }
+        var li = inline(el("li"), m[3]); top().node.appendChild(li); top().li = li; i++; continue;
+      }
+      stack = [stack[0]];
+      root.appendChild(inline(el("p"), line.trim())); i++;
+    }
+    return root;
+  }
+
+  var listenEl = el("span", "listen");
+  function listening(on) {
+    listenEl.className = "listen" + (on ? "" : " off");
+    listenEl.textContent = on ? "Prime is listening" : "Prime is not listening: answers wait on disk";
+  }
+
+  function topbar(crumbs) {
+    var bar = el("div", "bar"), c = el("div", "crumbs");
+    crumbs.forEach(function (x, k) { if (k) c.appendChild(document.createTextNode(" / ")); c.appendChild(x[1] ? link(x[0], x[1]) : el("b", null, x[0])); });
+    return add(bar, c, listenEl);
+  }
+
+  function poll(url, apply) {
+    setInterval(function () {
+      fetch(url, { cache: "no-store" }).then(function (r) { return r.json(); }).then(apply).catch(function () {});
+    }, 5000);
+  }
+
+  function fields(rows) {
+    var dl = el("dl", "fields");
+    rows.forEach(function (r) {
+      if (!r[1] || (Array.isArray(r[1]) && !r[1].length)) return;
+      dl.appendChild(el("dt", null, r[0]));
+      var dd = el("dd");
+      if (r[0] === "Sources") inline(dd, r[1].join(" · "));
+      else inline(dd, r[1]);
+      dl.appendChild(dd);
+    });
+    return dl;
+  }
+
+  function reportView() {
+    var HERE = "/" + D.effort + "/" + D.page, S = D.state, values = S.values, pending = {}, timers = {};
+    var note = document.getElementById("sendnote"), threads = {}, notes = {}, gos = {}, marks = {};
+    Object.keys(S.drafts).forEach(function (id) { (values[id] = values[id] || {}).note = S.drafts[id]; });
+    var open = D.items.filter(function (x) { return x.kind === "decide" || x.kind === "do"; });
+
+    function val(id, f) { return (values[id] || {})[f]; }
+    function post(path, body) {
+      return fetch(HERE + "/" + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Desk": "1" }, body: JSON.stringify(body || {}) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); });
+    }
+    function failed() { note.textContent = "Not saved: the desk server did not answer. Your input is still on this page."; }
+    function save(id, f, v) { (values[id] = values[id] || {})[f] = v; count(); return post("answer", { item: id, field: f, value: v }).catch(function (e) { failed(); throw e; }); }
+    function later(id, f, v) {
+      var k = id + "/" + f; (values[id] = values[id] || {})[f] = v; clearTimeout(timers[k]);
+      pending[k] = function () { delete pending[k]; return save(id, f, v); };
+      timers[k] = setTimeout(pending[k], 500);
+    }
+    function flush() { return Promise.all(Object.keys(pending).map(function (k) { clearTimeout(timers[k]); return pending[k](); })); }
+    function count() {
+      var n = open.filter(function (x) { return val(x.id, "pick") || val(x.id, "result"); }).length;
+      document.getElementById("count").textContent = n + " of " + open.length + " answered";
+    }
+    function radio(name, checked, onchange) { var r = el("input"); r.type = "radio"; r.name = name; r.checked = !!checked; r.onchange = onchange; return r; }
+
+    function thread(it) {
+      var t = el("div", "thread"), msgs = el("div", "msgs");
+      threads[it.id] = msgs; t.appendChild(msgs);
+      var ta = el("textarea"); ta.rows = 1; ta.value = val(it.id, "note") || "";
+      ta.placeholder = it.kind === "go" ? "Question about this step (the go itself stays in chat)" : "Note or question for prime";
+      ta.oninput = function () { later(it.id, "note", ta.value); };
+      notes[it.id] = ta;
+      t.appendChild(add(el("div", "row"), ta));
+      return t;
+    }
+
+    function block(it) {
+      var b = el("article", "panel item"); b.id = it.id;
+      var top = el("div", "top");
+      add(top, el("span", "id", it.id), chip(KIND[it.kind][0], KIND[it.kind][1]), inline(el("h3"), it.title));
+      if (it.owner) top.appendChild(el("span", "small muted", it.owner));
+      marks[it.id] = top.appendChild(chip("handled", "ok"));
+      b.appendChild(top);
+      if (it.why) b.appendChild(inline(el("p", "why"), it.why));
+      if (it.kind === "go") gos[it.id] = b.appendChild(el("p", "go"));
+      if (it.kind === "decide") {
+        var opts = el("div", "opts"), name = "pick-" + it.id;
+        (it.options || []).forEach(function (o, k) {
+          var l = inline(el("span", "label"), (k + 1) + ". " + o.label);
+          if (it.pick === k + 1) l.appendChild(chip("bot's pick", "accent"));
+          if (it.primePick === k + 1) l.appendChild(chip("prime's pick", "accent"));
+          opts.appendChild(add(el("label", "opt"), radio(name, val(it.id, "pick") === k + 1, function () { save(it.id, "pick", k + 1); }), l, o.effect && inline(el("span", "eff"), o.effect)));
+        });
+        var r2 = radio(name, val(it.id, "pick") === "own", function () { save(it.id, "pick", "own"); });
+        var inp = el("input"); inp.type = "text"; inp.placeholder = "Write it here"; inp.className = "eff"; inp.value = val(it.id, "own") || "";
+        inp.oninput = function () { if (!r2.checked) { r2.checked = true; save(it.id, "pick", "own"); } later(it.id, "own", inp.value); };
+        opts.appendChild(add(el("label", "opt"), r2, el("span", "label", (it.options || []).length ? "Something else" : "Your answer"), inp));
+        b.appendChild(opts);
+      }
+      if (it.pickWhy) { var pw = el("p", "small"); add(pw, el("b", null, "Bot: ")); inline(pw, it.pickWhy); b.appendChild(pw); }
+      if (it.prime) { var pr = el("p", "prime"); add(pr, el("b", null, "Prime: ")); inline(pr, it.prime); b.appendChild(pr); }
+      if (it.steps) { var st = el("div"); st.appendChild(el("div", "small muted", it.kind === "go" ? "The go covers, in order:" : "Steps")); st.appendChild(md(it.steps)); b.appendChild(st); }
+      b.appendChild(fields([["Expect", it.expect], ["If left open", it.blocks], ["Undo", it.undo], ["Not verified", it.notVerified], ["Who else", it.others], ["Sources", it.sources]]));
+      if (it.kind === "do") {
+        var res = el("div", "result");
+        [["done", "Done"], ["couldnt", "Couldn't do it"]].forEach(function (x) {
+          res.appendChild(add(el("label"), radio("res-" + it.id, val(it.id, "result") === x[0], function () { save(it.id, "result", x[0]); }), document.createTextNode(" " + x[1])));
+        });
+        b.appendChild(res);
+        var ta = el("textarea"); ta.placeholder = it.resultHint || "Result: paste the output line"; ta.value = val(it.id, "resultText") || "";
+        ta.oninput = function () { later(it.id, "resultText", ta.value); };
+        b.appendChild(ta);
+      }
+      b.appendChild(thread(it));
+      return b;
+    }
+
+    function decidedRow(x) {
+      var li = el("li"); li.id = x.id;
+      add(li, el("span", "id", x.id), inline(el("span", "call"), x.title));
+      var why = el("input"); why.type = "text"; why.placeholder = "Why you overrule it"; why.value = val(x.id, "note") || "";
+      why.oninput = function () { later(x.id, "note", why.value); };
+      notes[x.id] = why;
+      var wrap = add(el("span", "sub wide"), why); wrap.hidden = !val(x.id, "overrule");
+      var cb = el("input"); cb.type = "checkbox"; cb.checked = !!val(x.id, "overrule");
+      cb.onchange = function () { save(x.id, "overrule", cb.checked); wrap.hidden = !cb.checked; if (cb.checked) why.focus(); };
+      li.appendChild(add(el("label"), cb, document.createTextNode(" Overrule")));
+      var sub = el("span", "sub"); add(sub, el("b", null, (x.by === "prime" ? "Prime" : "Bot") + ": ")); inline(sub, (x.why || "") + (x.sources ? " · " + x.sources.join(" · ") : ""));
+      add(li, sub, wrap);
+      marks[x.id] = li.appendChild(chip("handled", "ok"));
+      threads[x.id] = li.appendChild(el("div", "sub wide msgs"));
+      return li;
+    }
+
+    var bannersEl = el("div", "banners");
+    function apply(s) {
+      S = s;
+      listening(s.listening);
+      bannersEl.textContent = "";
+      if (s.superseded) bannersEl.appendChild(inline(el("div", "banner stale"), "**Superseded.** A newer round is posted: [" + s.superseded + "](/" + D.effort + "/" + s.superseded + "). Answer there."));
+      if (s.stale) bannersEl.appendChild(inline(el("div", "banner stale"), "**Stale.** `" + D.branch + "` has moved to `" + s.stale.slice(0, 9) + "` since this page was posted at `" + D.commit.slice(0, 9) + "`, so it no longer describes the branch."));
+      D.items.forEach(function (it) {
+        var st = s.states[it.id], node = document.getElementById(it.id);
+        node.classList.toggle("answered", st !== "open");
+        marks[it.id].hidden = st !== "done";
+        var msgs = threads[it.id]; msgs.textContent = "";
+        (s.thread[it.id] || []).forEach(function (m) { msgs.appendChild(inline(add(el("p", "small msg " + m.by), el("b", null, (m.by === "prime" ? "Prime" : "You") + " · " + clock(m.t) + ": ")), m.text)); });
+        var g = gos[it.id];
+        if (g) {
+          var given = st === "done";
+          g.className = "go" + (given ? " given" : ""); g.textContent = "";
+          add(g, el("b", null, given ? "Go given in chat · " + clock(s.doneAt[it.id]) + ". " : "Ready for your go in chat. "),
+            document.createTextNode(given ? "Prime has passed it to the bot." : "Say go to prime in chat. This page cannot approve it."));
+        }
+      });
+    }
+
+    var P = document.getElementById("page"), name = D.pr ? "#" + D.pr.number + " r" + D.round : D.page;
+    P.appendChild(topbar([["Desk", "/"], [D.effort, "/" + D.effort + "/"], [name]]));
+    var h = el("header", "head");
+    h.appendChild(inline(el("h1"), D.task.title));
+    var meta = el("div", "meta");
+    function m(label, node) { var s = el("span"); if (label) s.appendChild(document.createTextNode(label + " ")); s.appendChild(node); meta.appendChild(s); }
+    meta.appendChild(chip(D.status, STATUS[D.status]));
+    if (D.task.ticket) m("", D.task.ticketUrl ? link(D.task.ticket, D.task.ticketUrl) : el("b", null, D.task.ticket));
+    if (D.pr) m("", D.pr.url ? link("PR #" + D.pr.number, D.pr.url) : el("b", null, "PR #" + D.pr.number));
+    if (D.branch) m("branch", el("code", null, D.branch));
+    if (D.commit) { var c = el("span"); add(c, el("code", null, D.commit.slice(0, 9)), D.commitNote && document.createTextNode(" " + D.commitNote)); m("commit", c); }
+    m("bot", el("b", null, D.bot));
+    m("posted", el("b", null, when(D.posted)));
+    if (D.commit && D.repo) m("", link("Diff against main", HERE + "/diff"));
+    h.appendChild(meta);
+    P.appendChild(h);
+    P.appendChild(bannersEl);
+    P.appendChild(add(el("div", "panel summary"), md(D.summary)));
+    if (D.facts.length) {
+      var dl = el("dl", "panel facts");
+      D.facts.forEach(function (f) { dl.appendChild(el("dt", null, f[0])); dl.appendChild(inline(el("dd", f[0] === "Not verified" ? "gap" : null), f[1])); });
+      P.appendChild(dl);
+    }
+
+    [["decide", "To decide"], ["do", "For you to do"], ["go", "Waiting for your go in chat"]].forEach(function (g) {
+      var its = D.items.filter(function (x) { return x.kind === g[0]; });
+      if (!its.length) return;
+      var s = el("section"); s.appendChild(add(el("div", "section-head"), el("h2", null, g[1]), el("span", "muted small", String(its.length))));
+      its.forEach(function (x) { s.appendChild(block(x)); });
+      P.appendChild(s);
+    });
+    var dec = D.items.filter(function (x) { return x.kind === "decided"; });
+    if (dec.length) {
+      var s = el("section"); s.appendChild(add(el("div", "section-head"), el("h2", null, "Decided for you"), el("span", "muted small", "Reversible calls. Tick Overrule to change one.")));
+      var ul = el("ul", "panel decided");
+      dec.forEach(function (x) { ul.appendChild(decidedRow(x)); });
+      s.appendChild(ul); P.appendChild(s);
+    }
+    var det = el("details", "panel report");
+    det.appendChild(el("summary", null, "Full report from " + D.bot + ", as posted"));
+    det.appendChild(add(el("div", "reportbody"), md(D.report)));
+    P.appendChild(det);
+    if (location.hash) { var tgt = document.getElementById(location.hash.slice(1)); if (tgt && det.contains(tgt)) det.open = true; if (tgt) tgt.scrollIntoView(); }
+    document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("a"); if (a && a.getAttribute("href") && a.getAttribute("href").charAt(0) === "#") det.open = true; });
+
+    var send = document.getElementById("send");
+    send.onclick = function () {
+      send.disabled = true;
+      flush().then(function () { return post("send"); }).then(function () {
+        Object.keys(notes).forEach(function (id) { if (values[id]) values[id].note = ""; notes[id].value = ""; });
+        note.textContent = "Sent " + clock(new Date().toISOString()) + ". " + (S.listening ? "Prime is reading it." : "Prime reads it when it next listens.");
+        return fetch(HERE + "/state", { cache: "no-store" }).then(function (r) { return r.json(); }).then(apply);
+      }).catch(failed).then(function () { send.disabled = false; });
+    };
+    document.getElementById("sendbar").hidden = false;
+    count();
+    apply(S);
+    poll(HERE + "/state", apply);
+  }
+
+  function mainView() {
+    var STAGE = { todo: ["Not started", ""], plan: ["Planning", "accent"], build: ["Building", "accent"], verify: ["Verifying", "warn"], pr: ["PR open", "warn"], merged: ["Merged", "ok"], live: ["Live", "ok"], closed: ["Closed", "ok"], dropped: ["Dropped", "crit"] };
+    var DONE = { merged: 1, live: 1, closed: 1, dropped: 1 }, E = "/" + D.effort + "/", shown = "", foldOpen = false;
+    function key(d) { return JSON.stringify([d.pages, d.tasks, d.now, d.listening, d.board]); }
+    function pageName(p) { return p.pr ? "#" + p.pr + " r" + p.round : p.page; }
+
+    function table(rows) {
+      var t = el("table", "tasks"), hd = el("tr");
+      ["Task", "Stage", "PR", "Next"].forEach(function (x) { hd.appendChild(el("th", null, x)); }); t.appendChild(hd);
+      rows.forEach(function (x) {
+        var tr = el("tr"), st = STAGE[x.stage] || [x.stage, ""];
+        var t1 = el("td", "t"); add(t1, el("div", null, x.title), el("div", "small muted", (x.ticket || "") + (x.bot ? " · " + x.bot : "")));
+        var t3 = el("td");
+        if (x.page) t3.appendChild(link(x.page.label, E + x.page.page));
+        else if (x.pr) t3.appendChild(x.prUrl || /^https?:/.test(x.pr) ? link(String(x.pr).replace(/.*\/pull\//, "#"), x.prUrl || x.pr) : el("span", null, String(x.pr)));
+        add(tr, t1, add(el("td"), chip(st[0], st[1])), t3, inline(el("td", "n"), x.next || "")); t.appendChild(tr);
+      });
+      return t;
+    }
+
+    function draw() {
+      var P = document.getElementById("page"), fold = P.querySelector("details.done");
+      if (fold) foldOpen = fold.open;
+      P.textContent = "";
+      listening(D.listening);
+      P.appendChild(topbar([["Desk", "/"], [D.effort]]));
+      var h = el("header", "head"); add(h, el("h1", null, D.title));
+      var meta = el("div", "meta"); add(meta, el("span", null, "Updated " + when(D.updated)), D.board && link("Full board", E + "board")); h.appendChild(meta);
+      P.appendChild(h);
+      if (D.now) { var nw = el("p", "nowline"); add(nw, el("b", null, "Now: ")); inline(nw, D.now); P.appendChild(nw); }
+
+      var s = el("section"), n = 0;
+      D.pages.forEach(function (p) { n += p.open.length; });
+      s.appendChild(add(el("div", "section-head"), el("h2", null, "Open on report pages"), el("span", "muted small", n + " items on " + D.pages.length + " pages, newest first")));
+      if (!D.pages.length) s.appendChild(el("p", "muted", "Nothing open."));
+      D.pages.forEach(function (p) {
+        var c = el("div", "panel prcard"), top = el("div", "top");
+        add(top, link(pageName(p), E + p.page), el("b", null, p.title), chip(p.status, STATUS[p.status]), el("span", "muted small", p.bot + " · posted " + when(p.posted)));
+        if (p.stale) top.appendChild(chip("stale", "crit"));
+        c.appendChild(top);
+        var ul = el("ul");
+        p.open.forEach(function (o) {
+          var li = el("li"); add(li, el("span", "id", o.id), chip(KIND[o.kind][0], KIND[o.kind][1]), inline(link("", E + p.page + "#" + o.id), o.title));
+          if (o.state === "answered") li.appendChild(chip("answered", "ok"));
+          ul.appendChild(li);
+        });
+        c.appendChild(ul);
+        s.appendChild(c);
+      });
+      P.appendChild(s);
+
+      var live = D.tasks.filter(function (x) { return !DONE[x.stage]; }), done = D.tasks.filter(function (x) { return DONE[x.stage]; });
+      var s2 = el("section");
+      s2.appendChild(add(el("div", "section-head"), el("h2", null, "Tasks"), el("span", "muted small", live.length + " under way or not started, " + done.length + " merged or dropped")));
+      s2.appendChild(add(el("div", "panel"), table(live)));
+      if (done.length) {
+        var det = el("details", "panel done"); det.open = foldOpen;
+        add(det, el("summary", null, "Merged and dropped (" + done.length + ")"), table(done));
+        s2.appendChild(det);
+      }
+      P.appendChild(s2);
+      shown = key(D);
+    }
+
+    draw();
+    poll(E + "state", function (d) { var changed = key(d) !== shown; D = d; if (changed) draw(); });
+  }
+
+  function indexView() {
+    var P = document.getElementById("page");
+    listenEl.hidden = true;
+    P.appendChild(topbar([["Desk"]]));
+    var s = add(el("section"), el("h1", null, "Desk"));
+    if (!D.efforts.length) s.appendChild(el("p", "muted", "No effort has a posted page yet."));
+    var ul = el("ul"); D.efforts.forEach(function (e) { ul.appendChild(add(el("li"), link(e, "/" + e + "/"))); });
+    P.appendChild(add(s, ul));
+  }
+
+  ({ report: reportView, main: mainView, index: indexView })[D.view]();
+})();
+</script>

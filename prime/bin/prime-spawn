@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Start a bot: a Claude agent in Herdr with /prime:bot as its first prompt; then
+# wait until the bot stops (via prime-relay). The bot reads its kind (planner,
+# builder, verifier) from its brief.
+#
+#   prime-spawn <effort> <bot> --label <text> --title <text>
+#               [--branch <name> [--base <ref>]] [--cwd <dir>] [--worktree-of <bot>]
+#               [--workspace] [--model <model>]
+#
+# --branch gives the bot its own Herdr worktree off --base (default origin/main),
+# grouped with the repo's workspaces in the sidebar, and runs the effort's setup.sh
+# in it with MAIN set to the main checkout. --cwd names the repo when it isn't prime's.
+# --worktree-of opens the bot as a tab in another bot's worktree (for a verifier).
+# With neither, the bot is a tab in prime's workspace (for a planner), or a
+# workspace of its own with --workspace. --label names the worktree and the tab,
+# --title the bot's pane.
+# Exit 3: the agent is blocked at startup (e.g. folder trust); the dialog is printed.
+set -euo pipefail
+
+die() { echo "prime-spawn: $1" >&2; exit "${2:-1}"; }
+
+[ "${HERDR_ENV:-}" = 1 ] || die "not inside Herdr — start prime in a Herdr pane"
+
+usage="usage: prime-spawn <effort> <bot> --label <text> --title <text> [--branch <name> [--base <ref>]] [--cwd <dir>] [--worktree-of <bot>] [--workspace] [--model <model>]"
+effort="${1:-}"; bot="${2:-}"
+[ -n "$effort" ] && [ -n "$bot" ] || die "$usage"
+shift 2
+
+dir="$HOME/claude-artifacts/$effort"
+cwd="$PWD"; branch=; base=origin/main; of=; label=; title=; model=opus; own=; ws=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --branch) branch="${2:?--branch needs a name}"; shift 2 ;;
+    --base) base="${2:?--base needs a ref}"; shift 2 ;;
+    --cwd) cwd="${2:?--cwd needs a path}"; shift 2 ;;
+    --worktree-of) of="${2:?--worktree-of needs a bot}"; shift 2 ;;
+    --label) label="${2:?--label needs text}"; shift 2 ;;
+    --title) title="${2:?--title needs text}"; shift 2 ;;
+    --model) model="${2:?--model needs a value}"; shift 2 ;;
+    --workspace) own=1; shift ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+[ -n "$label" ] && [ -n "$title" ] || die "$usage"
+[ -n "$branch" ] && [ -n "$of" ] && die "--branch and --worktree-of don't mix"
+[ -n "$own" ] && [ -n "$branch$of" ] && die "--workspace is only for a bot without a worktree"
+
+[ -f "$dir/brief.md" ] || die "no brief at $dir/brief.md"
+[ -f "$dir/bots/$bot.md" ] || die "no bot brief at $dir/bots/$bot.md"
+herdr agent get "$bot" >/dev/null 2>&1 && die "a live agent is already named $bot"
+mkdir -p "$dir/reports"
+
+field() { python3 -I -c 'import json,sys; v=json.load(sys.stdin)["result"]
+for k in sys.argv[1:]: v=v[k]
+print(v)' "$@"; }
+
+if [ -n "$of" ]; then
+  info="$(herdr agent get "$of" 2>&1)" || die "no live bot $of: $info"
+  cwd="$(field agent cwd <<<"$info")"
+  ws="$(field agent workspace_id <<<"$info")"
+fi
+[ -d "$cwd" ] || die "no directory $cwd"
+
+if [ -n "$branch" ]; then
+  git -C "$cwd" fetch -q origin || die "git fetch origin failed in $cwd"
+  git -C "$cwd" show-ref -q --verify "refs/heads/$branch" && die "branch $branch already exists"
+  # Herdr groups worktrees by repo, and prime's workspace joins the group only when
+  # it is named as the source.
+  repo="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir)"
+  parent=(--cwd "$cwd")
+  if out="$(herdr worktree list --workspace "$HERDR_WORKSPACE_ID" 2>/dev/null)" &&
+     [ "$(field source repo_key <<<"$out")" = "$repo" ]; then
+    parent=(--workspace "$HERDR_WORKSPACE_ID")
+  fi
+  main="$(git -C "$cwd" worktree list --porcelain | sed -n '1s/^worktree //p')"
+  out="$(herdr worktree create "${parent[@]}" --branch "$branch" --base "$base" --label "$label" --no-focus 2>&1)" || die "$out"
+  pane="$(field root_pane pane_id <<<"$out")"
+  cwd="$(field worktree path <<<"$out")"
+  herdr tab rename "$(field tab tab_id <<<"$out")" "$label" >/dev/null
+  if [ -f "$dir/setup.sh" ]; then
+    (cd "$cwd" && MAIN="$main" bash "$dir/setup.sh") > "$dir/$bot-setup.log" 2>&1 ||
+      die "setup.sh failed in $cwd — see $dir/$bot-setup.log"
+  fi
+elif [ -n "$own" ]; then
+  pane="$(herdr workspace create --cwd "$cwd" --label "$label" --no-focus | field root_pane pane_id)"
+else
+  pane="$(herdr tab create --workspace "${ws:-$HERDR_WORKSPACE_ID}" --cwd "$cwd" --label "$label" --no-focus | field root_pane pane_id)"
+fi
+herdr pane rename "$pane" "$title" >/dev/null
+
+if ! err="$(herdr agent start "$bot" --kind claude --pane "$pane" --timeout 300000 -- \
+    --permission-mode auto --add-dir "$dir" --model "$model" 2>&1 >/dev/null)"; then
+  case "$err" in
+    *agent_not_ready*)
+      herdr agent read "$bot" --lines 20
+      die "$bot is blocked at startup in pane $pane — answer it there (herdr agent focus $bot), then prime-relay $effort $bot \"/prime:bot $effort $bot\"" 3 ;;
+    *) die "$err" ;;
+  esac
+fi
+
+echo "bot      $bot"
+echo "pane     $pane"
+echo "cwd      $cwd"
+exec prime-relay "$effort" "$bot" "/prime:bot $effort $bot"
