@@ -66,5 +66,5 @@ idea. Load `references/templates.md` before step 4.
 ## After the verdict
 
 Pushback follows the stance above. If the idea survives and it's a feature,
-offer one line: hand the thesis and killer assumptions to `adlc-brainstorm`.
+offer one line: take the thesis and killer assumptions to `/prime` as a request.
 Write no code, brief, or plan here.

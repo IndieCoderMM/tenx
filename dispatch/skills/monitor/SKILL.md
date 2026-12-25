@@ -113,7 +113,7 @@ Then route:
 | PR `draft` with the work done | `dispatch:pr <url>` to finish the body and mark ready |
 | Branch pushed, no PR | `dispatch:pr` |
 | Tracker behind the code | `dispatch:issue <url>` |
-| Newly assigned, worth starting now | `/flow:brainstorm <issue>` |
+| Newly assigned, worth starting now | `/prime` with the issue |
 | Stale 14 days or more | close it or re-plan — ask which |
 
 Run one when asked. Invoking it hands over completely — that skill's own rules

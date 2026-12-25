@@ -31,7 +31,7 @@ Argument: a task in words, a ticket id or URL, or "this" (the conversation).
 | S | 2-5 files, one layer |
 | M | 5-15 files, or crosses layers |
 | L | 15+ files, or a migration or public contract change; more than one phase |
-| XL | New subsystem, or open product unknowns. Settle them first (`/flow:ideate`, a prototype) |
+| XL | New subsystem, or open product unknowns. Settle them first (a prototype, or a prime planner) |
 
 Bump one size for each, at most two:
 
