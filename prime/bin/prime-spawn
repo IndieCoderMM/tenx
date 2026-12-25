@@ -6,6 +6,7 @@
 #   prime-spawn <effort> <bot> --label <text> --title <text>
 #               [--branch <name> [--base <ref>]] [--cwd <dir>] [--worktree-of <bot>]
 #               [--workspace] [--model <model>]
+#   prime-spawn <effort> <bot> --label <text> --title <text> --resume <message> [--cwd <dir>]
 #
 # --branch gives the bot its own Herdr worktree off --base (default origin/main),
 # grouped with the repo's workspaces in the sidebar, and runs the effort's setup.sh
@@ -14,6 +15,10 @@
 # With neither, the bot is a tab in prime's workspace (for a planner), or a
 # workspace of its own with --workspace. --label names the worktree and the tab,
 # --title the bot's pane.
+# --resume brings a closed bot back for another round: it resumes the bot's saved
+# Claude session where the bot ran and sends <message> in place of /prime:bot. A
+# worktree that prime-close removed is made again from the bot's branch, which
+# must still exist in the repo at --cwd.
 # Exit 3: the agent is blocked at startup (e.g. folder trust); the dialog is printed.
 set -euo pipefail
 
@@ -21,13 +26,13 @@ die() { echo "prime-spawn: $1" >&2; exit "${2:-1}"; }
 
 [ "${HERDR_ENV:-}" = 1 ] || die "not inside Herdr — start prime in a Herdr pane"
 
-usage="usage: prime-spawn <effort> <bot> --label <text> --title <text> [--branch <name> [--base <ref>]] [--cwd <dir>] [--worktree-of <bot>] [--workspace] [--model <model>]"
+usage="usage: prime-spawn <effort> <bot> --label <text> --title <text> [--branch <name> [--base <ref>]] [--cwd <dir>] [--worktree-of <bot>] [--workspace] [--model <model>] | --resume <message>"
 effort="${1:-}"; bot="${2:-}"
 [ -n "$effort" ] && [ -n "$bot" ] || die "$usage"
 shift 2
 
 dir="$HOME/claude-artifacts/$effort"
-cwd="$PWD"; branch=; base=origin/main; of=; label=; title=; model=opus; own=; ws=
+cwd="$PWD"; branch=; base=origin/main; of=; label=; title=; model=opus; own=; ws=; resume=; session=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --branch) branch="${2:?--branch needs a name}"; shift 2 ;;
@@ -38,12 +43,14 @@ while [ $# -gt 0 ]; do
     --title) title="${2:?--title needs text}"; shift 2 ;;
     --model) model="${2:?--model needs a value}"; shift 2 ;;
     --workspace) own=1; shift ;;
+    --resume) resume="${2:?--resume needs the message for the bot}"; shift 2 ;;
     *) die "unknown option $1" ;;
   esac
 done
 [ -n "$label" ] && [ -n "$title" ] || die "$usage"
 [ -n "$branch" ] && [ -n "$of" ] && die "--branch and --worktree-of don't mix"
 [ -n "$own" ] && [ -n "$branch$of" ] && die "--workspace is only for a bot without a worktree"
+[ -n "$resume" ] && [ -n "$branch$of$own" ] && die "--resume takes no --branch, --worktree-of, or --workspace"
 
 [ -f "$dir/brief.md" ] || die "no brief at $dir/brief.md"
 [ -f "$dir/bots/$bot.md" ] || die "no bot brief at $dir/bots/$bot.md"
@@ -61,19 +68,50 @@ if [ -n "$of" ]; then
 fi
 [ -d "$cwd" ] || die "no directory $cwd"
 
-if [ -n "$branch" ]; then
-  git -C "$cwd" fetch -q origin || die "git fetch origin failed in $cwd"
-  git -C "$cwd" show-ref -q --verify "refs/heads/$branch" && die "branch $branch already exists"
-  # Herdr groups worktrees by repo, and prime's workspace joins the group only when
-  # it is named as the source.
+if [ -n "$resume" ]; then
+  # The bot's own first prompt, as Claude Code saves it. A session that only quotes
+  # the prompt holds it escaped, so it does not match.
+  asked='"content":"<command-message>prime:bot</command-message>\n<command-name>/prime:bot</command-name>\n<command-args>'"$effort $bot"'</command-args>"'
+  log="$(find "$HOME/.claude/projects" -maxdepth 2 -name '*.jsonl' -not -path '*/-tmp-*' -print0 |
+    xargs -0 grep -lF -- "$asked" | xargs -r ls -t | head -1)" || true
+  [ -n "$log" ] || die "no saved session for $bot"
+  session=(--resume "$(basename "$log" .jsonl)")
+  ran="$(grep -m1 -o '"cwd":"[^"]*"' "$log" | cut -d'"' -f4)"
+  if [ -d "$ran" ]; then
+    cwd="$ran"
+  else
+    branch="$(sed -n 's/^kind:.*branch: *\([^ ]*\).*/\1/p' "$dir/bots/$bot.md")"
+    git -C "$cwd" show-ref -q --verify "refs/heads/$branch" || die "$ran is gone, and $cwd has no branch '$branch' to make it from"
+  fi
+fi
+
+# Herdr groups worktrees by repo, and prime's workspace joins the group only when
+# it is named as the source.
+group() {
+  local repo out
   repo="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir)"
   parent=(--cwd "$cwd")
   if out="$(herdr worktree list --workspace "$HERDR_WORKSPACE_ID" 2>/dev/null)" &&
      [ "$(field source repo_key <<<"$out")" = "$repo" ]; then
     parent=(--workspace "$HERDR_WORKSPACE_ID")
   fi
+}
+linked() {
+  [ "$(git -C "$1" rev-parse --path-format=absolute --git-dir 2>/dev/null)" != \
+    "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ]
+}
+
+if [ -n "$branch" ]; then
+  if [ -n "$resume" ]; then
+    from=(--path "$ran")
+  else
+    git -C "$cwd" fetch -q origin || die "git fetch origin failed in $cwd"
+    git -C "$cwd" show-ref -q --verify "refs/heads/$branch" && die "branch $branch already exists"
+    from=(--base "$base")
+  fi
+  group
   main="$(git -C "$cwd" worktree list --porcelain | sed -n '1s/^worktree //p')"
-  out="$(herdr worktree create "${parent[@]}" --branch "$branch" --base "$base" --label "$label" --no-focus 2>&1)" || die "$out"
+  out="$(herdr worktree create "${parent[@]}" --branch "$branch" "${from[@]}" --label "$label" --no-focus 2>&1)" || die "$out"
   pane="$(field root_pane pane_id <<<"$out")"
   cwd="$(field worktree path <<<"$out")"
   herdr tab rename "$(field tab tab_id <<<"$out")" "$label" >/dev/null
@@ -81,19 +119,29 @@ if [ -n "$branch" ]; then
     (cd "$cwd" && MAIN="$main" bash "$dir/setup.sh") > "$dir/$bot-setup.log" 2>&1 ||
       die "setup.sh failed in $cwd — see $dir/$bot-setup.log"
   fi
+elif [ -n "$resume" ] && linked "$cwd"; then
+  group
+  out="$(herdr worktree open "${parent[@]}" --path "$cwd" --label "$label" --no-focus 2>&1)" || die "$out"
+  if [ "$(field already_open <<<"$out" 2>/dev/null)" = True ]; then
+    pane="$(herdr tab create --workspace "$(field workspace workspace_id <<<"$out")" --cwd "$cwd" --label "$label" --no-focus | field root_pane pane_id)"
+  else
+    pane="$(field root_pane pane_id <<<"$out")"
+    herdr tab rename "$(field tab tab_id <<<"$out")" "$label" >/dev/null
+  fi
 elif [ -n "$own" ]; then
   pane="$(herdr workspace create --cwd "$cwd" --label "$label" --no-focus | field root_pane pane_id)"
 else
   pane="$(herdr tab create --workspace "${ws:-$HERDR_WORKSPACE_ID}" --cwd "$cwd" --label "$label" --no-focus | field root_pane pane_id)"
 fi
 herdr pane rename "$pane" "$title" >/dev/null
+first="${resume:-/prime:bot $effort $bot}"
 
 if ! err="$(herdr agent start "$bot" --kind claude --pane "$pane" --timeout 300000 -- \
-    --permission-mode auto --add-dir "$dir" --model "$model" 2>&1 >/dev/null)"; then
+    --permission-mode auto --add-dir "$dir" --model "$model" "${session[@]}" 2>&1 >/dev/null)"; then
   case "$err" in
     *agent_not_ready*)
       herdr agent read "$bot" --lines 20
-      die "$bot is blocked at startup in pane $pane — answer it there (herdr agent focus $bot), then prime-relay $effort $bot \"/prime:bot $effort $bot\"" 3 ;;
+      die "$bot is blocked at startup in pane $pane — answer it there (herdr agent focus $bot), then prime-relay $effort $bot \"$first\"" 3 ;;
     *) die "$err" ;;
   esac
 fi
@@ -101,4 +149,4 @@ fi
 echo "bot      $bot"
 echo "pane     $pane"
 echo "cwd      $cwd"
-exec prime-relay "$effort" "$bot" "/prime:bot $effort $bot"
+exec prime-relay "$effort" "$bot" "$first"

@@ -39,18 +39,26 @@ Turn the plan into your own to-do list. It is for you only and needs no approval
    Fix the real findings, note the rest with a reason, and run the checks again.
 4. **Clean up.** Spawn the `craft:cleaner` subagent with your base ref. Run the
    checks again, then act on the flags it raises inside your Scope.
-5. **Commit** with `dispatch:commit`. Write the PR title and body in the
-   `dispatch:pr` format to `DIR/<bot>-rN-pr-body.md`. Don't open the PR.
-6. Report `status: done`.
+5. **Commit** with `dispatch:commit`.
+6. **Push bundle.** Draft everything the push will put in front of others, so the
+   user gives one go for all of it: the PR title and body in the `dispatch:pr`
+   format, in `DIR/<bot>-rN-pr-body.md`, and anything else the Rules in `brief.md`
+   ask of a PR before review, such as a self-review, each in its own
+   `DIR/<bot>-rN-<what>.md`. Load `craft:technical-writing` before you write
+   them. Don't open the PR.
+7. Report `status: done`.
 
 ## Later rounds
 
 Every round that changes code runs check, review (sized to the change), clean up,
-and commit again before you report.
+and commit again before you report. A round that changes only text, such as docs,
+the PR body, or a reply, skips the review.
 
 - **Verifier findings.** Fix the real ones, and say why you left any.
-- **Go to push.** Push the branch and open the PR with the approved body. That go
-  covers later pushes of fixes to this branch. A force-push, a merge, or a reply
+- **Go to push.** Push the branch, open the PR with the approved body, and post
+  the rest of the push bundle. That go covers later pushes of fixes to this
+  branch. When a fix makes the bundle untrue, redraft the part it changes in the
+  same round. A force-push, a merge, or a reply
   to a reviewer still needs its own go.
 - **CI failure.** Read the failed logs with `gh run view --log-failed` and fix the
   root cause.
@@ -68,4 +76,5 @@ and commit again before you report.
 ## Review          findings fixed; findings left and why
 ```
 
-Write each of the plan's manual checks as a `do` item under **Decisions**.
+Write each of the plan's manual checks as a `do` item under **Decisions**, and
+the push bundle as one `go` item that links its files.

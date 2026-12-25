@@ -10,10 +10,11 @@ bots' own log rows.
   log.tsv           prime and bots, only through prime-log
   bots/<bot>.md     prime: each bot's brief
   reports/<bot>.md  each bot: overwritten at the end of every turn
+  reports/.<bot>.sent  prime-relay: touched when a message goes out, to tell a new report from an old one
   tasks/<task>/     request.md, plan.md, mockups (see task-docs.md)
   setup.sh          optional: prepares a new worktree; prime-spawn runs it
   board.html        written by prime-board; never edit it by hand
-  desk/<page>/      report pages: prime-desk writes page.json and report.md,
+  desk/<page>/      report pages, when the user asks for one: prime-desk writes page.json and report.md,
                     prime writes prime.md, the desk server writes answers.jsonl
                     (see desk.md)
   <bot>-rN-*        bot outputs (analyses, screenshots, diffs, drafts), named by round

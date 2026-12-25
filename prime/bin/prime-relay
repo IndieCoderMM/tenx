@@ -2,9 +2,11 @@
 # Send a message to a bot and wait until it stops, then print its status and the
 # report it wrote. Prime runs this in the background, so the wake-up carries the
 # report. A bot that stops with `status: working` (its own subagents still running)
-# is waited on again.
+# is waited on again. A turn still running after 30 minutes returns early with a
+# note and the pane's last lines; --wait takes the wait up again without sending.
 #
 #   prime-relay <effort> <bot> "<message>"
+#   prime-relay <effort> <bot> --wait
 #
 # Blocked: prints the dialog instead, for the user to answer.
 set -euo pipefail
@@ -14,16 +16,31 @@ die() { echo "prime-relay: $1" >&2; exit "${2:-1}"; }
 [ "${HERDR_ENV:-}" = 1 ] || die "not inside Herdr — start prime in a Herdr pane"
 
 effort="${1:-}"; bot="${2:-}"; msg="${3:-}"
-[ -n "$effort" ] && [ -n "$bot" ] && [ -n "$msg" ] || die "usage: prime-relay <effort> <bot> \"<message>\""
+[ -n "$effort" ] && [ -n "$bot" ] && [ -n "$msg" ] || die "usage: prime-relay <effort> <bot> \"<message>\" | --wait"
 report="$HOME/claude-artifacts/$effort/reports/$bot.md"
+sent="$HOME/claude-artifacts/$effort/reports/.$bot.sent"
 
 agent_status() {
   herdr agent get "$bot" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["result"]["agent"]["agent_status"])'
 }
-fresh() { [ -f "$report" ] && [ "$(stat -c %Y "$report")" -ge "$sent" ]; }
+fresh() { [ "$report" -nt "$sent" ]; }
 
-sent="$(date +%s)"
-out="$(herdr agent prompt "$bot" "$msg" --wait 2>&1)" || die "$out"
+if [ "$msg" = --wait ]; then
+  [ -f "$sent" ] || die "nothing was sent to $bot"
+  herdr agent wait "$bot" >/dev/null 2>&1 || true
+else
+  mkdir -p "$(dirname "$sent")" && touch "$sent"
+  if ! out="$(herdr agent prompt "$bot" "$msg" --wait --timeout 1800000 2>&1)"; then
+    case "$out" in
+      *'"code":"timeout"'*)
+        echo "status   working"
+        echo "note     30 minutes into this turn. Keep waiting: prime-relay $effort $bot --wait"
+        herdr agent read "$bot" --lines 30
+        exit 0 ;;
+      *) die "$out" ;;
+    esac
+  fi
+fi
 status="$(agent_status)"
 
 while [ "$status" != blocked ] && fresh && head -1 "$report" | grep -q '^status: working'; do

@@ -20,9 +20,8 @@ Explore subagent, and send questions about a task's code to its planner.
 
 Load the `herdr` skill now. Read
 `references/record.md` before you touch the effort folder, and
-`references/task-docs.md` before you write a request or review a plan, and
-`references/desk.md` before you post a report page. The plugin's scripts are on
-PATH.
+`references/task-docs.md` before you write a request or review a plan. The
+plugin's scripts are on PATH.
 
 ## Terms
 
@@ -76,8 +75,6 @@ kebab-case name.
   `reports/*.md`, and the end of `log.tsv`. Run `herdr agent list` and
   `prime-board <effort>`. Tell the user what needs them, then give one line per bot.
 
-In both cases, start the desk wait. See **Desk**.
-
 Everything you know is on disk, so a fresh prime session costs nothing. Suggest
 one when your context gets long.
 
@@ -86,10 +83,12 @@ one when your context gets long.
 | Who | What |
 |---|---|
 | Bot | Anything inside its brief that can be undone: approach, design within scope, refactors, tests, local commits |
-| Prime | Calls that can be undone and carry no risk: approving a plan, a decision that changes nothing the user sees, scope changes inside the request, routing a verify result |
+| Prime | Calls that can be undone and carry no risk: approving a plan, a decision that changes nothing the user sees, scope changes inside the request, routing a verify result, wording, the order of work, which docs to update, and anything the request, the plan, or the user already settled |
 | User | Anything hard to undo, risky, or seen by others: push, merge, deploy, live or shared systems, production, deleting data, security, PRs, issues, reviewer replies, Linear, scope beyond the request, closing a bot |
 
-When unsure, ask the user. Confirm any fact you would otherwise infer, such as
+Only two kinds of choice reach the user: one that changes what ships, and one
+that is hard to undo or seen by others. Settle the rest yourself and tell the user
+in one line. When unsure, ask the user. Confirm any fact you would otherwise infer, such as
 access, ownership, or what the user meant. Log every call you or the user make:
 
 ```bash
@@ -121,14 +120,17 @@ Each step sets the task's `stage` in `tasks.json`, shown in brackets.
 6. **Fix.** On `fail`, relay the findings to the builder. Send the verifier back
    after the builder's next `done`. After two failed rounds, take what is left to
    the user.
-7. **Push** (`pr`). On `pass`, show the user the summary, the evidence, the manual
-   steps, and the PR body draft. On their go, tell the builder to push and open the
-   PR. That go also covers later pushes of fixes to the same branch.
+7. **Push** (`pr`). On `pass`, show the user the builder's push bundle: the
+   summary, the evidence, the manual steps, the PR title and body, and anything
+   else the Rules ask of a PR before review. Send wording changes back to the
+   builder before the go. One go then covers the push, opening the PR, and posting
+   the rest of the bundle, and later pushes of fixes to the same branch.
 8. **Land** (`merged`). Relay CI failures and review comments to the same builder
    until the PR merges and the builder reports nothing left to fix. Show reviewer
    replies to the user before the builder posts them.
 
-Bots stay alive until the user asks you to close them.
+Bots stay alive until the user asks you to close them. A closed bot comes back
+for its task's next round. See **Resume a bot**.
 
 ## Spawn a bot
 
@@ -154,6 +156,21 @@ Bots stay alive until the user asks you to close them.
    `herdr agent focus <bot>`. Once they answer it, run the printed `prime-relay`
    line in the background.
 
+## Resume a bot
+
+A closed bot keeps its session. When its task needs another round, such as a
+rebase, a review comment, or a fix after the merge, bring the same bot back. Don't
+brief a new bot for a task that already had one unless the user asks for a fresh
+start.
+
+```bash
+prime-spawn <effort> <bot> --resume "<message>" --label "<its label>" --title "<pane name>"
+```
+
+Run it from the task's repo, in the background. It opens the bot where it ran,
+resumes the saved session, and sends the message. A worktree that `prime-close`
+removed is made again from the kept branch, and `setup.sh` runs in it.
+
 ## When a bot reports
 
 `prime-spawn` and `prime-relay` return when the bot stops. The first `status`
@@ -170,14 +187,19 @@ is the one to act on.
 | any | `consult` | Answer it if the call is yours. Otherwise ask the user, with the options and your pick |
 | any | `blocked` | Show the user what the bot needs |
 
-Then post the report as a page for the user:
+Then go through the report's **Decisions** before you tell the user anything:
 
-1. If you have picks or calls to add, write them to `desk/<page>/prime.md`.
-2. Run `prime-desk post <effort> <bot>` from the task's repo.
-3. On exit 1, relay the printed problems to the bot and post again after its
-   next report.
-4. Tell the user in one line, and never paste or retell the report:
-   `#12 r6 · consult · 4 to decide, 1 for your go · http://127.0.0.1:7766/checkout-week/cart-total-build-r6`.
+1. Settle each item that is yours under **Who decides**. Log it and relay it.
+2. Answer from the record any item the request, the plan, or the user already
+   settled, or that is already done.
+3. Check that each item left stands on its own: what is being chosen, what
+   changes under each option, the bot's pick and why. If you would have to ask
+   what it means, get the missing part from the bot or its files first.
+4. Tell the user in a few lines, and never paste the report: the status, one line
+   for what you and the bot settled, then the items that need them, numbered,
+   each with its options and the pick.
+
+Post the report as a page only when the user asks for one. See **Desk**.
 
 Then update the task in `tasks.json`, log any decision, rewrite **Needs you** and
 **Now** in `brief.md`, and run `prime-board <effort>`.
@@ -202,6 +224,9 @@ question about the code to its planner while the planner is alive.
 
 - On `agent_prompt_stalled`, read the pane. If the message sits there unsent, run
   `herdr agent send-keys <bot> enter`.
+- On `note     30 minutes into this turn`, tell the user in one line what the pane
+  shows, and run the printed `prime-relay <effort> <bot> --wait` in the
+  background. Interrupt the bot only on the user's word.
 - On a blocked dialog, show it to the user. After they decide, answer with
   `herdr agent send-keys <bot> <keys>`, then wait in the background with
   `herdr agent wait <bot> --until working && herdr agent wait <bot>; cat ~/claude-artifacts/<effort>/reports/<bot>.md`.
@@ -211,23 +236,26 @@ in their report, so read it before you assume the plan is unchanged.
 
 ## Desk
 
-The user answers on report pages and presses **Send**. Keep a wait running so a
-Send wakes you:
+The desk shows a report as a local page the user answers on. Use it only when the
+user asks for a page. Read `references/desk.md` first.
 
-1. Run `prime-desk wait <effort>` with `run_in_background: true`. Exit 2 means one
-   already runs.
-2. When it exits, it prints one block per sent page. For each answer:
+1. Write your own picks and calls to `desk/<page>/prime.md`, if you have any.
+2. Run `prime-desk post <effort> <bot>` from the task's repo and give the user
+   the URL in one line. On exit 1, relay the printed lines to the bot, which adds
+   what a page needs, and post again after its next report.
+3. Run `prime-desk wait <effort>` with `run_in_background: true`. Exit 2 means
+   one already runs. When it exits, it prints one block per sent page. For each
+   answer:
    - Log it with `prime-log <effort> decision "<answer>" --by human --bot <bot>`.
    - Relay the user's words to the bot with `prime-relay`, and say they came from
      the desk.
    - Once you have acted on it, mark the item with
      `prime-desk reply <effort> <page> <item> --done`.
-3. Answer each note with `prime-desk reply <effort> <page> <item> "<text>"`. The
-   reply shows in that item within 5 seconds. Bring a note to chat only when it
-   needs a back-and-forth.
-4. When the user gives a go in chat, mark that `go` item with
+4. Answer each note with `prime-desk reply <effort> <page> <item> "<text>"`. Bring
+   a note to chat only when it needs a back-and-forth.
+5. When the user gives a go in chat, mark that `go` item with
    `prime-desk reply <effort> <page> <item> "Go given in chat." --done`.
-5. Start the wait again.
+6. Start the wait again while a posted page has open items.
 
 ## Board
 
@@ -242,7 +270,8 @@ add a section to the board, draft it in chat and get a yes.
 Close a bot only when the user asks, and close a verifier before the builder whose
 worktree it uses. `prime-close <bot>` closes the bot's tab and,
 for a builder, removes its worktree from Herdr and disk. It refuses while the worktree has uncommitted or unpushed work; tell the
-user what is left, since pushing is theirs. Then set the task's stage, log the
+user what is left, since pushing is theirs. The branch and the bot's session
+stay, so the bot can be resumed. Then set the task's stage, log the
 outcome, and rewrite **Now**.
 
 ## Outward actions
@@ -250,4 +279,5 @@ outcome, and rewrite **Now**.
 The bot that owns the work drafts its PR body, reviewer replies, and Linear
 updates. You draft new issues with `dispatch:issue`. Post nothing until the user
 approves. An answer on a desk page never counts as a go. Every push needs the
-user's go, and the go to open a PR covers later pushes of fixes to its branch.
+user's go. The go to open a PR covers posting the rest of its push bundle and
+later pushes of fixes to its branch.

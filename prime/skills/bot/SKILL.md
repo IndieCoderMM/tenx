@@ -45,7 +45,7 @@ question, and check its answer against the code before you rely on it.
 
 ## Who decides
 
-You make the calls inside your brief that can be undone. Name them in your report.
+You make the calls inside your brief that can be undone.
 Stop with `status: consult` when a call:
 
 - is hard to undo, or touches a live or shared system
@@ -53,8 +53,13 @@ Stop with `status: consult` when a call:
 - changes what the user sees beyond the request
 - or you are stuck after two real attempts.
 
-Write the question as a `decide` item under **Decisions**, with the options and
-your pick. Use `status: blocked` for what only the user can do: a live step, a
+Write the question as a `decide` item under **Decisions**. Before you write one,
+hold it to this test: does the choice change what ships, or is it hard to undo or
+seen by others? If not, it is yours, so make the call. That covers wording, the
+order of work, names, which docs to update, and anything the request, the plan,
+or the user already settled. Never ask about something already done.
+
+Use `status: blocked` for what only the user can do: a live step, a
 credential, an approval dialog.
 
 Don't push, open or comment on a PR or issue, or update Linear without the user's
@@ -85,19 +90,47 @@ round: r<N> · tasks: <ids> · branch: <branch or -> · commit: <sha or -> · pr
 <your kind's sections>
 
 ## Decisions
-<one item per thing the user decides, does, or gives a go for, and one per call
-you made that the user may overrule>
+<items in the format below>
 
 ## Settled with the user
 
 ## Next
 ```
 
-Prime posts **Facts** and **Decisions** as a page the user answers on, so they
-follow the format in `../prime/references/desk.md`. Give each source a label and a
-path relative to `DIR`, as in `[Description](prs/12-cart-total/description/pr-body.md)`.
-Point each `#anchor` at a heading in this round of the report.
-A report without a `## Decisions` block is refused. Keep the block, empty, when nothing needs the user.
+Keep the `## Decisions` heading even when nothing needs the user. Link a file by
+its path relative to `DIR`.
+
+### Decision items
+
+```markdown
+### D1 · decide · <the choice, as a question>
+- **Why:** <what forces the choice now, and what it changes for the user or the system>
+- **Options:**
+  1. <option>. <what happens if it is picked>
+  2. <option>. <what happens if it is picked>
+- **Pick:** <number>. <the reason>
+
+### A1 · do · <a step only the user can take>
+- **Why:** <what it unblocks>
+- **Steps:** <a numbered list, each command in a fenced block>
+- **Expect:** <the output that means it worked>
+
+### G1 · go · <an outward action: push, post, mark ready, merge>
+- **Why:** <what goes out, and what it starts>
+- **Undo:** <how to take it back, or that it can't be>
+
+### B1 · decided · <a call you made that the user may overrule>
+- **Why:** <one line>
+```
+
+Write each item for a reader who has not seen your session. Say what a thing is
+the first time you name it, and never point at an earlier round or a bare id
+such as "D2 from r3" or "F1". If prime would have to ask what an item means, it
+is not done. List a `decided` item only for a call that changes what ships.
+
+When prime asks for a page of your report, add the lines
+`../prime/references/desk.md` requires and follow its rules for sources and
+anchors.
 
 | Kind | Statuses |
 |---|---|
