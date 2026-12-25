@@ -14,7 +14,7 @@ PR Write Progress:
 
 - [ ] Step 0: Resolve the target — update an existing PR, or open a new one
 - [ ] Step 1: Read the change ⚠️ REQUIRED
-- [ ] Step 2: Check repo conventions
+- [ ] Step 2: Check repo conventions. They win over this skill's formats
 - [ ] Step 3: Write the title
 - [ ] Step 4: Write the body
 - [ ] Step 5: Edit, then present draft in chat ⛔ BLOCKING
@@ -56,15 +56,32 @@ When the diff holds several unrelated changes, say so in the draft and offer to 
 ## Step 2: Check repo conventions
 
 ```bash
-ls .github/PULL_REQUEST_TEMPLATE.md .github/pull_request_template.md 2>/dev/null
-git log --oneline -15
+ls -d .github/PULL_REQUEST_TEMPLATE* .github/pull_request_template.md docs/pull_request_template.md pull_request_template.md 2>/dev/null
+ls CONTRIBUTING.md .github/CONTRIBUTING.md 2>/dev/null
 ```
 
-Use the repo's own template headings when one exists, filled with the content below. Otherwise use `assets/pr-template.md`. Take scope words from recent commit subjects.
+The repo's convention wins over every format in this skill. Steps 3 and 4 describe the default, for a repo that has none. Follow the first of these that exists:
+
+1. What the user asks for in this request.
+2. The repo's PR template, and the PR rules in `CONTRIBUTING.md`.
+3. This skill's default: the title format in Step 3 and `assets/pr-template.md`.
+
+Settle the title and the body separately. A repo can have a title pattern and no template, or a template and no title pattern.
+
+### With a repo template
+
+- Keep the template's headings, their order, and its checklists. Read its HTML comments as instructions, then delete them.
+- Put the content of Step 4 where the template asks for it: the point of the change in its summary, the Changes bullets in its list of changes, the manual cases in its testing section. The length limits and the voice of Step 4 still apply inside each section.
+- For a section with nothing to say, do what the template says. When the template says nothing, keep the heading and write "None."
+- Tick a checkbox only when the item was really done.
+- Add a section the template lacks only for something a reviewer must not miss, such as a breaking change or a step to run after merge. Put it last.
+- When the repo has a directory of templates, use the one that matches the change. Ask when none clearly does.
 
 ## Step 3: Write the title
 
-Format: `type(scope): summary`
+Use the repo's title pattern when Step 2 found one. The default format:
+
+`type(scope): summary`
 
 - Types: `feat` `fix` `refactor` `perf` `docs` `test` `chore` `build` `ci` `revert`
 - Scope: the subsystem touched, lowercase, one word.
@@ -80,7 +97,7 @@ refactor(db): extract query builder from repo layer
 
 ## Step 4: Write the body
 
-Sections in this order: description, Problems, Related Ticket, Changes, How to Test, Notes. Problems, Related Ticket, and Notes are left out unless their rule below says to include them.
+This is the default body, for a repo with no template. Sections in this order: description, Problems, Related Ticket, Changes, How to Test, Notes. Problems, Related Ticket, and Notes are left out unless their rule below says to include them.
 
 ### Description (no heading)
 
@@ -88,7 +105,7 @@ One line, starting with "This PR" and an action verb: `This PR adds a login form
 
 ### `## Problems`
 
-Leave this section out by default. Include it only when the user gives the problems, or when the PR replaces existing behaviour and the description alone does not say what was wrong with it. Then write two or three bullets, one short sentence each, one per problem. Do not restate the description.
+Leave this section out by default. Include it only when the user gives the problems, or when the PR replaces existing behavior and the description alone does not say what was wrong with it. Then write two or three bullets, one short sentence each, one per problem. Do not restate the description.
 
 ### `## Related Ticket`
 
@@ -194,7 +211,7 @@ Write by `craft:technical-writing`. Exception: Changes bullets use product langu
 
 ## Step 5: Present draft ⛔ BLOCKING
 
-Load `craft:technical-writing` and check the draft against it, then load `craft:unslop` and run the draft through it at **flat** register.
+Load `craft:technical-writing` and check the draft against it, then load `craft:unslop` and run the draft through it at **flat** register. Then ask "can this be shorter?" and shorten the draft. Do that twice.
 
 Print the title and body in chat as one fenced block, then stop and wait for approval. Re-print the full draft after any edit the user asks for.
 
@@ -213,10 +230,24 @@ gh pr edit <n> --title "<title>" --body-file <path>               # update
 
 ## Pre-Delivery Checklist
 
+Always:
+
+- [ ] Title and body follow the repo's convention where Step 2 found one
+- [ ] The text stands alone: no conversation, agent, session, plan file, task id, or commit SHA
+- [ ] Acronyms are spelled out unless they are more common than their expansion
+- [ ] The draft went through two "can this be shorter?" passes
+- [ ] Every statement traces to a real hunk in the diff
+- [ ] Breaking changes, migrations, and flags are stated
+- [ ] Body reads in one pass, with no placeholder text left
+- [ ] User approved the draft before the PR was created or updated
+- [ ] An existing PR was updated in place rather than duplicated
+
+Default format only, for the parts the repo has no convention for:
+
 - [ ] Title is `type(scope): summary`, imperative, lowercase, near 50 characters
 - [ ] Title type matches the point of the change
 - [ ] Description is one line starting with "This PR" and an action verb
-- [ ] Problems is left out unless the user gave the problems or the reason for replacing existing behaviour is not obvious
+- [ ] Problems is left out unless the user gave the problems or the reason for replacing existing behavior is not obvious
 - [ ] Related Ticket links Linear tickets as `[ID](link)` and issues as `#id`, or is omitted when there are none
 - [ ] How to Test lists general cases in the app, one short sentence each, with no click-by-click steps, test commands, or automated checks
 - [ ] No generated-by or co-authored-by footer
@@ -224,8 +255,3 @@ gh pr edit <n> --title "<title>" --body-file <path>               # update
 - [ ] Changes has five bullets or fewer, each one short sentence in product language, with no file, symbol, or component names and no reasoning unless it is needed
 - [ ] Incidental work (side bug fixes, tidy-ups, bumps) sits under **Minor fixes**, not among the main bullets
 - [ ] Notes holds only steps to run before or after merge, or is left out
-- [ ] Every statement traces to a real hunk in the diff
-- [ ] Breaking changes, migrations, and flags are stated
-- [ ] Body reads in one pass, with no placeholder text left
-- [ ] User approved the draft before the PR was created or updated
-- [ ] An existing PR was updated in place rather than duplicated

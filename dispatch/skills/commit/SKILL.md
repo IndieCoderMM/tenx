@@ -19,7 +19,24 @@ git diff --cached
 Nothing staged → say so and stop. Never stage on a guess: `git add -A` sweeps in
 files the user never meant to commit.
 
+## Check repo conventions
+
+```bash
+git config --get commit.template
+ls CONTRIBUTING.md .github/CONTRIBUTING.md .commitlintrc* commitlint.config.* 2>/dev/null
+```
+
+The repo's convention wins over every format in this skill. Follow the first of these that exists:
+
+1. What the user asks for in this request.
+2. The repo's commit template, its commitlint config, and the commit rules in `CONTRIBUTING.md`.
+3. This skill's default, below.
+
+Settle the subject and the body separately. A repo can have a subject pattern and no body pattern.
+
 ## Subject
+
+The default format:
 
 `type(scope): summary`
 
@@ -40,7 +57,7 @@ refactor(db): extract query builder
 Completely unnecessary. Skip it when the subject is the whole story. Most commits are one line.
 
 Add it when the diff touches several things, or when the reason is not visible
-in the code. Then: `- ` bullets, five at most, compressed fragments rather than
+in the code. By default: `- ` bullets, five at most, compressed fragments rather than
 sentences.
 
 ```
@@ -55,6 +72,10 @@ refactor(log): move log.py to bin/flow-log
 
 - Write by `craft:technical-writing`, then run `craft:unslop` at **flat**
   register. Exception: body bullets are fragments without articles.
+- The message stands alone. No plan file, task or phase id, session, or SHA of
+  another commit. A ticket id is fine when the repo's rules ask for one.
+- State what the code does now, not an argument for it: the observed behavior,
+  not "X adds nothing".
 - No "this commit", and no restating the type in the summary ("fix: fix the bug").
 - Every claim traces to a real hunk. A bullet about work not in the diff is a lie
   in the history.
