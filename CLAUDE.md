@@ -6,6 +6,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Tenx is a collection of Claude Code plugins (skills) for the agentic development lifecycle (ADLC), curated from the author's workflow. Each top-level directory containing `.claude-plugin/plugin.json` is one plugin. Currently: `prime` (a chief-of-staff session that runs independent bots in Herdr), `craft` (how code and prose get written and verified), `principles` (coding principles, one skill each, indexed by `guidebook`), `dispatch` (what gets published for others to read), `retro` (weekly review of the workflow itself), and `tutor` (learning technical topics in depth).
 
+## Repo rules
+
+This repo is public. These rules apply to every change:
+
+- **No comments.** Don't write comments in code or scripts.
+- **No unrelated notes.** Don't commit session notes, plans, reports, or anything the plugins don't use.
+- **No context rot.** Delete stale text when a change makes it wrong. Don't record what something used to be.
+- **No real work data.** Examples use made-up names (`acme/shop`, `ENG-101`, Sam). Never use a real company, private repo, ticket, person, incident, or home path.
+- **One-line commits.** The subject is the whole message: no body, no footer, no trailers. This overrides `dispatch:commit`.
+
 ## Commands
 
 ```bash
